@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BR Bot Draft</title>
+<meta name="description" content="Rates every pick and ban in a Battlerite draft, and lets you practise against an AI drafter. Based on simulated games between AI players.">
+<meta property="og:title" content="BR Bot Draft">
+<meta property="og:description" content="Rates every pick and ban in a Battlerite draft, and lets you practise against an AI drafter. Based on simulated games between AI players.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='7' height='16' rx='2' fill='%236aa8ff'/%3E%3Crect x='9' width='7' height='16' rx='2' fill='%23ff7d70'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #15171b; --panel: #1d2025; --raised: #282c33; --line: #353a43;
+  --text: #eceef1; --muted: #a0a7b3; --blue: #6aa8ff; --red: #ff7d70; --good: #94d46c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 5px 10px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.A { --side: var(--blue); } .B { --side: var(--red); }
+.muted { color: var(--muted); }
+[hidden] { display: none !important; }
+
+header { position: relative; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; }
+header .gap { flex: 1; }
+#settings > div { position: absolute; right: 16px; top: calc(100% + 4px); z-index: 5; width: min(340px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 12px; }
+#settings label { display: block; }
+#settings p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+#strength { width: 100%; padding: 0; }
+
+#note { margin: 0; padding: 8px 16px; background: var(--raised); text-align: center; }
+#linkText { width: 100%; margin: 10px 0; }
+a { color: var(--blue); }
+body.starting .drafting { display: none; }
+
+#start { max-width: 1100px; margin: 0 auto; padding: 20px 16px 32px; display: grid; gap: 22px; }
+.starthead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.starthead h2 { margin: 0; font-size: 22px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset > label { display: block; margin-top: 6px; }
+legend { font-size: 16px; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); }
+.cards.small { grid-template-columns: repeat(auto-fill, minmax(130px, 200px)); }
+.card { position: relative; display: block; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 12px 14px; cursor: pointer; }
+.card:hover { border-color: var(--muted); }
+.card input { position: absolute; right: 12px; top: 14px; margin: 0; accent-color: var(--text); }
+.card b { display: block; font-size: 15px; padding-right: 24px; color: var(--side, var(--text)); }
+.card > span { color: var(--muted); font-size: 13px; }
+.card:has(input:checked) { border-color: var(--text); background: var(--raised); }
+.card:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.order { display: grid; gap: 4px; margin: 10px 0 0; }
+.order div { display: flex; gap: 4px; }
+.cell { display: inline-block; width: 17px; height: 17px; border-radius: 3px; vertical-align: -3px; }
+.order .cell { flex: 0 1 17px; }
+.cell.pick { background: var(--side, var(--text)); }
+.cell.ban { border: 2px solid var(--side, var(--text)); }
+.cell.all { background: linear-gradient(135deg, transparent 42%, var(--side, var(--text)) 42% 58%, transparent 58%); }
+#key .cell { margin-left: 12px; } #key .cell:first-child { margin-left: 0; }
+#key { margin: 0 0 10px; font-size: 13px; }
+#go { justify-self: start; font-size: 17px; font-weight: 600; padding: 10px 40px; background: var(--text); color: var(--bg); }
+
+#pickbar { position: fixed; inset: auto 0 0 0; z-index: 4; display: flex; gap: 8px; align-items: center; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--raised); border-top: 2px solid var(--text); }
+#pickbar div { flex: 1; min-width: 0; } #pickbar b { display: block; } #pickbar span { font-size: 13px; color: var(--muted); }
+#pickbar button { min-height: 44px; background: var(--panel); } #pickGo { background: var(--text) !important; color: var(--bg); font-weight: 600; }
+body.choosing { padding-bottom: 84px; }
+.row.sel { border-color: var(--text); }
+#how2 h3 { color: var(--text); } #how2 ul { margin: 0; padding-left: 20px; } #how2 li { margin-bottom: 5px; } #how2 p { margin: 0 0 8px; }
+
+main { max-width: 1400px; margin: 0 auto; padding: 12px 16px 24px; display: grid; gap: 12px; grid-template-columns: 200px minmax(0, 1fr) 200px; grid-template-areas: "odds odds odds" "steps steps steps" "blue board red" "blue detail red"; grid-template-rows: auto auto auto 1fr; }
+#odds { grid-area: odds; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: center; }
+#odds b { font-size: 24px; line-height: 1.1; }
+#bar { height: 8px; border-radius: 4px; background: var(--red); overflow: hidden; }
+#bar i { display: block; height: 100%; background: var(--blue); transition: width .2s; }
+#why { grid-column: 1 / -1; text-align: center; font-size: 13px; color: var(--muted); }
+
+#steps { grid-area: steps; display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+.step { flex: 1 0 78px; background: var(--panel); border: 1px solid transparent; border-top: 3px solid var(--side, var(--muted)); border-radius: 4px; padding: 4px 7px; font-size: 12px; min-height: 58px; }
+.step.now { background: var(--raised); border-color: var(--text); border-top-color: var(--side, var(--muted)); }
+.step div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step .who { color: var(--text); font-weight: 600; }
+
+.team { background: var(--panel); border-radius: 8px; border-top: 3px solid var(--side); padding: 12px; align-self: start; }
+.team h2 { font-size: 15px; margin: 0 0 8px; color: var(--side); }
+.team h3 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 12px 0 5px; }
+.slot { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; min-height: 40px; margin-bottom: 5px; background: var(--raised); border: 1px solid transparent; border-radius: 5px; padding: 5px 10px; font-weight: 600; }
+.slot.ban { min-height: 30px; font-weight: 400; font-size: 13px; }
+.slot.empty { background: none; border: 1px dashed var(--line); color: var(--muted); font-weight: 400; }
+.slot.on { border: 1px solid var(--text); color: var(--text); }
+.slot small { color: var(--muted); font-weight: 400; }
+
+#board { grid-area: board; background: var(--panel); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.boardhead { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.boardhead h2 { font-size: 18px; margin: 0; color: var(--side, var(--text)); }
+#status { margin-left: auto; font-size: 12px; color: var(--muted); }
+#how { margin: 2px 0 10px; color: var(--muted); font-size: 13px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+.seg { display: flex; }
+.seg button { border-radius: 0; margin-left: -1px; font-size: 13px; }
+.seg button:first-child { border-radius: 5px 0 0 5px; margin: 0; } .seg button:last-child { border-radius: 0 5px 5px 0; }
+.seg button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+#find { width: 130px; }
+#roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+#roles h3 { font-size: 13px; margin: 0 0 4px; color: var(--muted); font-weight: 600; }
+.row { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 31px; margin-bottom: 3px; padding: 0 9px; background: var(--raised); border: 1px solid transparent; border-radius: 4px; text-align: left; overflow: hidden; }
+.row i { position: absolute; inset: 0 auto 0 0; background: #ffffff12; }
+.row.top i { background: #94d46c38; }
+.row span, .row b, .row small { position: relative; }
+.row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row small { color: var(--muted); white-space: nowrap; }
+.row b { margin-left: auto; font-weight: 600; }
+.row.top b { color: var(--good); }
+.row.off { opacity: .45; background: none; border-color: var(--line); }
+.row.off.show { opacity: .75; }
+
+#detail { grid-area: detail; background: var(--panel); border-radius: 8px; padding: 12px 14px; min-height: 178px; align-self: start; }
+#detail h2 { font-size: 16px; margin: 0; }
+#detail p { margin: 2px 0 10px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 22px; }
+.cols h3 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0 0 3px; }
+.kv { display: flex; justify-content: space-between; gap: 10px; }
+.up { color: var(--good); } .down { color: var(--red); }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 400; color: var(--muted); font-size: 12px; }
+.done { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.done h3 { font-size: 14px; margin: 0 0 4px; }
+footer { max-width: 1400px; margin: 0 auto; padding: 0 16px 20px; color: var(--muted); font-size: 12px; }
+
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; width: min(720px, 94vw); }
+dialog::backdrop { background: #000a; }
+dialog h3 { margin: 14px 0 6px; color: var(--side); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button[aria-pressed=true] { border-color: var(--side); background: color-mix(in srgb, var(--side) 25%, var(--panel)); }
+
+@media (max-width: 980px) {
+  main { grid-template-columns: 1fr 1fr; grid-template-areas: "odds odds" "steps steps" "board board" "detail detail" "blue red"; grid-template-rows: none; }
+  main.free { grid-template-areas: "odds odds" "blue red" "board board" "detail detail"; }
+  #steps { flex-wrap: wrap; } .step { flex: 1 0 15%; min-width: 0; }
+}
+@media (max-width: 560px) {
+  main { padding: 10px; } #roles { gap: 6px; } .row { padding: 0 5px; font-size: 12px; height: 38px; } .row small { display: none; } .step { flex-basis: 22%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="siteName"></h1>
+  <span id="playing" class="muted"></span>
+  <span class="gap"></span>
+  <button id="new" class="drafting">New draft</button>
+  <button id="undo" class="drafting">Undo</button>
+  <button id="reset" class="drafting">Restart</button>
+  <button id="share" class="drafting">Copy link</button>
+  <button id="howBtn">How it works</button>
+  <div id="settings" class="drafting">
+    <button id="gear" aria-expanded="false">Settings</button>
+    <div hidden>
+      <div>
+        <label for="strength">Champion strength counts <b id="strengthVal"></b></label>
+        <input id="strength" type="range" min="0" max="100" step="5">
+        <p>100% matches the simulated games. Lower it if you don't trust how strong a champion is there; percentages are then only a ranking, not a win chance.</p>
+      </div>
+      <label><input id="mirrors" type="checkbox"> Both teams may pick the same champion</label>
+      <label><input id="roleLock" type="checkbox"> Standard roles only (one of each; one support in 2v2)</label>
+      <button id="poolBtn">Champion pools…</button>
+    </div>
+  </div>
+</header>
+<p id="note" hidden></p>
+
+<form id="start" hidden>
+  <div class="starthead"><h2>Set up a draft</h2><button type="button" id="back">Back to the current draft</button></div>
+  <fieldset>
+    <legend>What do you want to do?</legend>
+    <div class="cards" id="uses"></div>
+  </fieldset>
+  <fieldset id="sidePick">
+    <legend>Which side are you?</legend>
+    <div class="cards small">
+      <label class="card A"><input type="radio" name="side" value="A" checked><b>Blue</b><span>Goes first</span></label>
+      <label class="card B"><input type="radio" name="side" value="B"><b>Red</b><span>Goes second</span></label>
+    </div>
+  </fieldset>
+  <fieldset id="formatPick">
+    <legend>Draft format</legend>
+    <p class="muted" id="key"><span class="cell pick"></span> pick <span class="cell ban"></span> ban for the other team <span class="cell ban all"></span> ban for both teams</p>
+    <div class="cards" id="formats"></div>
+  </fieldset>
+  <fieldset id="sizePick">
+    <legend>Team size</legend>
+    <div class="cards small" id="sizes"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Rules</legend>
+    <label><input id="startMirrors" type="checkbox"> Both teams may pick the same champion</label>
+    <label><input id="startRoles" type="checkbox"> Standard roles only: one melee, one ranged, one support (one support in 2v2)</label>
+  </fieldset>
+  <button id="go">Start</button>
+</form>
+
+<main hidden>
+  <section id="odds" aria-label="Win chance">
+    <b class="A" style="color:var(--side)" id="pA"></b><div id="bar"><i></i></div><b class="B" style="color:var(--side)" id="pB"></b>
+    <div id="why"></div>
+  </section>
+  <section id="steps" aria-label="Draft order"></section>
+  <section class="team A" style="grid-area:blue" id="teamA"></section>
+  <section id="board">
+    <div id="live">
+      <div class="boardhead"><h2 id="turn"></h2><span id="status" role="status"></span></div>
+      <p id="how"></p>
+      <div class="tools">
+        <div class="seg" id="metric" role="group" aria-label="What to show"></div>
+        <div class="seg" id="sideSel" role="group" aria-label="Side to choose for"></div>
+        <button id="best">Pick the best for me</button>
+        <input id="find" type="search" placeholder="Find champion" aria-label="Find champion">
+        <label class="muted"><input id="az" type="checkbox"> A–Z</label>
+      </div>
+      <div id="roles"></div>
+    </div>
+    <div id="finished" hidden></div>
+  </section>
+  <section id="detail" aria-label="Champion details"></section>
+  <section class="team B" style="grid-area:red" id="teamB"></section>
+</main>
+<footer id="foot"></footer>
+
+<div id="pickbar" hidden><div><b id="pickName"></b><span id="pickText"></span></div><button id="pickMore">Details</button><button id="pickGo">Lock in</button></div>
+
+<dialog id="how2">
+  <div class="starthead"><h2>How it works</h2><button id="howDone">Close</button></div>
+  <h3>Reading the ratings</h3>
+  <ul>
+    <li><b>Picks</b> show your team's win chance if you take that champion and both sides draft well afterwards. Green ones are as good as the best.</li>
+    <li><b>Bans</b> show how many win points you gain compared with wasting the ban. If no ban matters yet, champions are ranked by how much they would bring the other team.</li>
+    <li><b>Counters, Synergy and Strength</b> show one part of the rating at a time.</li>
+    <li>Point at a champion, or tap it on a phone, to see its matchups and what will likely happen next.</li>
+  </ul>
+  <h3>After the draft</h3>
+  <p>You see how far each choice was from the best one. <b>Try swaps</b> rates every replacement for any champion in either team.</p>
+  <h3>Where the numbers come from</h3>
+  <p>AI players played each other many times in a simulation of the game. The ratings add up champion strength, matchups between champions, how well teammates fit, and team roles. They don't know the map, your skill or your battlerites, and people play differently from AI players.</p>
+  <p id="feedback" hidden>Found something wrong? <a id="feedbackLink" target="_blank" rel="noopener noreferrer">Report it on GitHub</a>.</p>
+</dialog>
+
+<dialog id="pools">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b>Champion pools</b><button id="poolsDone">Done</button></div>
+  <p class="muted" style="margin:4px 0">Choose what each team can play. With nothing chosen, a team can play everything. Bans then focus on the other team's pool.</p>
+  <div class="A"><h3>Blue</h3><div class="chips" id="chipsA"></div></div>
+  <div class="B"><h3>Red</h3><div class="chips" id="chipsB"></div></div>
+</dialog>
+
+<dialog id="linkBox">
+  <b id="linkTitle"></b>
+  <input id="linkText" readonly aria-label="Link to this draft">
+  <button id="linkDone">Done</button>
+</dialog>
+
+<script id="engine">
+const MODEL = {"generated_at":"2026-12-29","champions":[{"name":"Lucie","role_letter":"S"},{"name":"Sirius","role_letter":"S"},{"name":"Pestilus","role_letter":"S"},{"name":"Shen Rao","role_letter":"R"},{"name":"Blossom","role_letter":"S"},{"name":"Iva","role_letter":"R"},{"name":"Alysia","role_letter":"R"},{"name":"Rook","role_letter":"M"},{"name":"Jade","role_letter":"R"},{"name":"Ruh Kaan","role_letter":"M"},{"name":"Oldur","role_letter":"S"},{"name":"Ashka","role_letter":"R"},{"name":"Varesh","role_letter":"R"},{"name":"Pearl","role_letter":"S"},{"name":"Destiny","role_letter":"R"},{"name":"Zander","role_letter":"S"},{"name":"Taya","role_letter":"R"},{"name":"Ulric","role_letter":"S"},{"name":"Poloma","role_letter":"S"},{"name":"Croak","role_letter":"M"},{"name":"Freya","role_letter":"M"},{"name":"Jumong","role_letter":"R"},{"name":"Shifu","role_letter":"M"},{"name":"Jamila","role_letter":"M"},{"name":"Ezmo","role_letter":"R"},{"name":"Raigon","role_letter":"M"},{"name":"Thorn","role_letter":"M"},{"name":"Bakko","role_letter":"M"}],"modes":{"1v1":{"base":[-0.2126,0.1071,0.5006,-0.3092,1.2771,0.8106,-0.3208,-0.2412,1.3863,0.1323,0.2074,-0.6721,-0.208,-0.041,-0.0348,-1.6782,-0.1893,-0.0323,-0.0284,-0.3153,0.4994,-0.2779,0.439,-0.0269,0.7526,-0.074,-0.9345,-0.5159],"role_comp":{},"enemy":[[0.0,0.0579,0.2577,-0.3603,-0.0745,-0.0124,-0.0931,-0.2833,0.1156,-0.3284,0.0681,-0.3255,-0.19,0.1822,0.1549,0.0183,-0.283,0.1676,0.1913,0.0765,-0.0531,-0.5125,-0.9023,-0.2278,-0.0439,-0.3721,0.0673,0.2457],[-0.0579,0.0,0.0224,0.1334,0.4271,-0.3147,0.0459,-0.1707,0.0408,-0.2661,0.4588,0.1,-0.0529,0.4139,0.1793,-0.1153,0.0286,-0.0386,-0.2357,-0.6577,-0.3974,-0.1151,-0.4493,-0.6504,-0.0522,0.1621,-0.2501,-0.3634],[-0.2577,-0.0224,0.0,-0.1763,-0.3448,0.1876,-0.0251,0.202,0.5916,0.2827,-0.0882,-0.079,-0.2404,0.0444,0.5857,-0.1613,-0.1031,0.4582,0.4057,-0.0163,0.7607,-0.3672,-0.155,0.5485,0.4743,-0.0293,0.0892,0.7873],[0.3603,-0.1334,0.1763,0.0,-0.2432,0.6152,0.042,-0.5306,0.0044,-0.5861,-0.1044,-0.1069,-0.0565,0.0697,-0.132,0.0574,-0.3017,-0.2619,-0.012,-0.1694,-0.7555,-0.1608,-0.7087,-0.6278,-0.5588,-0.4868,0.1056,-0.2717],[0.0745,-0.4271,0.3448,0.2432,0.0,1.7358,0.4978,-0.3295,1.6512,0.3391,-0.0165,0.5376,-0.0965,-0.0299,0.8285,0.5249,0.3263,0.5362,1.0789,-0.332,-0.0631,0.8055,-0.3942,0.1252,0.8733,-0.4313,0.5501,0.5898],[0.0124,0.3147,-0.1876,-0.6152,-1.7358,0.0,0.1847,0.8887,-0.4713,0.7998,-0.9596,0.0175,0.2334,-0.5591,0.0609,0.2725,0.4142,-0.023,0.8242,1.2977,1.349,0.4007,1.2211,1.5502,0.2546,0.3549,0.9175,0.9456],[0.0931,-0.0459,0.0251,-0.042,-0.4978,-0.1847,0.0,-0.0752,-0.4752,-0.1871,-0.3698,-0.2026,-0.1498,0.0117,-0.0535,-0.0422,-0.5339,-0.0992,0.2137,-0.3186,-0.1638,-0.3974,-0.6289,-0.296,-0.6365,-0.0605,0.2589,-0.0039],[0.2833,0.1707,-0.202,0.5306,0.3295,-0.8887,0.0752,0.0,-1.071,-0.9109,0.3375,0.3205,0.2603,-0.0132,-0.5996,0.5944,-0.3405,-0.1737,-0.2527,-0.6204,-1.2388,0.2584,-1.0765,-0.9936,-1.186,0.1165,0.1981,-0.7491],[-0.1156,-0.0408,-0.5916,-0.0044,-1.6512,0.4713,0.4752,1.071,0.0,0.955,-1.0452,0.5347,0.4095,-0.7458,0.1949,0.4161,0.5902,-0.1423,0.8001,1.1136,1.2241,1.0001,1.3079,1.5259,0.0244,0.6162,1.0843,1.09],[0.3284,0.2661,-0.2827,0.5861,-0.3391,-0.7998,0.1871,0.9109,-0.955,0.0,-0.1354,0.869,0.4142,-0.3806,-0.4454,1.3156,0.4496,-0.1274,-0.0935,0.3482,0.1299,1.4767,0.1712,0.3192,-0.8997,0.6979,0.8872,0.0088],[-0.0681,-0.4588,0.0882,0.1044,0.0165,0.9596,0.3698,-0.3375,1.0452,0.1354,0.0,0.2366,-0.1155,0.1693,0.5253,-0.0716,0.0717,0.065,0.3504,-0.9557,-0.5489,0.0931,-0.7926,-0.5271,0.1075,-0.0935,0.2761,0.1331],[0.3255,-0.1,0.079,0.1069,-0.5376,-0.0175,0.2026,-0.3205,-0.5347,-0.869,-0.2366,0.0,0.0197,0.0522,-0.3061,0.2573,-0.4091,-0.6196,0.012,-0.312,-0.8287,-0.2533,-1.0428,-0.9311,-0.8147,-0.6574,0.0559,-0.6334],[0.19,0.0529,0.2404,0.0565,0.0965,-0.2334,0.1498,-0.2603,-0.4095,-0.4142,0.1155,-0.0197,0.0,0.1303,-0.1095,0.1069,-0.433,0.0479,0.04,-0.8736,-0.9132,-0.0802,-1.1201,-0.8857,-0.5766,-0.1155,0.0875,-0.395],[-0.1822,-0.4139,-0.0444,-0.0697,0.0299,0.5591,-0.0117,0.0132,0.7458,0.3806,-0.1693,-0.0522,-0.1303,0.0,0.2421,-0.2352,0.1723,0.033,0.0653,-0.1186,0.0175,-0.155,0.1375,0.22,0.0869,0.2097,0.0146,0.2693],[-0.1549,-0.1793,-0.5857,0.132,-0.8285,-0.0609,0.0535,0.5996,-0.1949,0.4454,-0.5253,0.3061,0.1095,-0.2421,0.0,0.1741,0.1695,-0.1439,0.3109,0.2828,0.3557,0.1938,0.2632,0.7591,-0.6133,0.5752,0.6125,0.4922],[-0.0183,0.1153,0.1613,-0.0574,-0.5249,-0.2725,0.0422,-0.5944,-0.4161,-1.3156,0.0716,-0.2573,-0.1069,0.2352,-0.1741,0.0,-0.7983,-0.5911,-0.3743,-0.1102,-0.8487,-0.8224,-1.2366,-1.039,-0.4914,-1.5229,-0.2982,-0.5444],[0.283,-0.0286,0.1031,0.3017,-0.3263,-0.4142,0.5339,0.3405,-0.5902,-0.4496,-0.0717,0.4091,0.433,-0.1723,-0.1695,0.7983,0.0,-0.5247,0.2789,0.3299,-0.208,0.2909,-0.656,-0.4277,-0.8479,-0.1658,0.1942,-0.069],[-0.1676,0.0386,-0.4582,0.2619,-0.5362,0.023,0.0992,0.1737,0.1423,0.1274,-0.065,0.6196,-0.0479,-0.033,0.1439,0.5911,0.5247,0.0,-0.1545,0.3814,0.1111,0.6407,-0.1151,0.3433,-0.1648,0.2217,0.5408,0.1949],[-0.1913,0.2357,-0.4057,0.012,-1.0789,-0.8242,-0.2137,0.2527,-0.8001,0.0935,-0.3504,-0.012,-0.04,-0.0653,-0.3109,0.3743,-0.2789,0.1545,0.0,0.5409,0.4906,-0.2834,0.064,0.7039,-0.8625,-0.0428,0.5652,0.5379],[-0.0765,0.6577,0.0163,0.1694,0.332,-1.2977,0.3186,0.6204,-1.1136,-0.3482,0.9557,0.312,0.8736,0.1186,-0.2828,0.1102,-0.3299,-0.3814,-0.5409,0.0,-0.1269,0.1967,-0.1912,-0.2482,-0.2893,0.4228,-0.01,-0.368],[0.0531,0.3974,-0.7607,0.7555,0.0631,-1.349,0.1638,1.2388,-1.2241,-0.1299,0.5489,0.8287,0.9132,-0.0175,-0.3557,0.8487,0.208,-0.1111,-0.4906,0.1269,0.0,0.9388,0.0476,0.2549,-0.9561,0.9498,0.5985,-0.176],[0.5125,0.1151,0.3672,0.1608,-0.8055,-0.4007,0.3974,-0.2584,-1.0001,-1.4767,-0.0931,0.2533,0.0802,0.155,-0.1938,0.8224,-0.2909,-0.6407,0.2834,-0.1967,-0.9388,0.0,-1.6962,-1.3502,-0.9713,-1.1951,0.1431,-0.8641],[0.9023,0.4493,0.155,0.7087,0.3942,-1.2211,0.6289,1.0765,-1.3079,-0.1712,0.7926,1.0428,1.1201,-0.1375,-0.2632,1.2366,0.656,0.1151,-0.064,0.1912,-0.0476,1.6962,0.0,0.1986,-0.4212,0.8316,0.7816,-0.2863],[0.2278,0.6504,-0.5485,0.6278,-0.1252,-1.5502,0.296,0.9936,-1.5259,-0.3192,0.5271,0.9311,0.8857,-0.22,-0.7591,1.039,0.4277,-0.3433,-0.7039,0.2482,-0.2549,1.3502,-0.1986,0.0,-0.8867,0.8243,0.6258,-0.5913],[0.0439,0.0522,-0.4743,0.5588,-0.8733,-0.2546,0.6365,1.186,-0.0244,0.8997,-0.1075,0.8147,0.5766,-0.0869,0.6133,0.4914,0.8479,0.1648,0.8625,0.2893,0.9561,0.9713,0.4212,0.8867,0.0,0.9717,0.8216,0.71],[0.3721,-0.1621,0.0293,0.4868,0.4313,-0.3549,0.0605,-0.1165,-0.6162,-0.6979,0.0935,0.6574,0.1155,-0.2097,-0.5752,1.5229,0.1658,-0.2217,0.0428,-0.4228,-0.9498,1.1951,-0.8316,-0.8243,-0.9717,0.0,0.0795,-0.8147],[-0.0673,0.2501,-0.0892,-0.1056,-0.5501,-0.9175,-0.2589,-0.1981,-1.0843,-0.8872,-0.2761,-0.0559,-0.0875,-0.0146,-0.6125,0.2982,-0.1942,-0.5408,-0.5652,0.01,-0.5985,-0.1431,-0.7816,-0.6258,-0.8216,-0.0795,0.0,-0.7636],[-0.2457,0.3634,-0.7873,0.2717,-0.5898,-0.9456,0.0039,0.7491,-1.09,-0.0088,-0.1331,0.6334,0.395,-0.2693,-0.4922,0.5444,0.069,-0.1949,-0.5379,0.368,0.176,0.8641,0.2863,0.5913,-0.71,0.8147,0.7636,0.0]],"ally":null,"meta":{"real_games":47542,"cv_model_acc":68.92}},"2v2":{"base":[-0.0448,-0.222,0.4596,-0.6224,0.9568,0.6793,-0.0308,-0.224,0.5952,-0.27,0.2104,-0.4585,0.1813,0.0196,-0.0193,-0.5477,-0.3534,0.0196,0.3306,-0.1637,0.0591,-0.4517,0.2087,0.009,0.4741,-0.2867,-0.5043,-0.0039],"role_comp":{"MM":-0.4991,"MR":-0.5506,"MS":-0.0476,"RR":-0.4745,"RS":0.0476,"SS":-0.2356},"enemy":[[0.0,0.0476,0.1982,-0.2569,-0.0268,0.0476,-0.0497,-0.1446,0.0799,-0.0452,0.0619,-0.1334,-0.0762,0.0944,0.1126,0.131,-0.0646,0.1413,0.212,0.0181,0.0241,-0.1194,-0.2533,-0.008,0.0536,-0.1205,-0.0252,0.1014],[-0.0476,0.0,0.058,0.0337,0.2829,-0.015,-0.0125,-0.1028,0.1042,-0.0231,0.2396,0.0185,-0.0487,0.1892,0.0733,0.0296,0.0604,-0.0776,0.0083,-0.267,-0.1069,0.0246,-0.0807,-0.2004,0.0511,0.0818,-0.156,-0.1323],[-0.1982,-0.058,0.0,-0.2048,-0.2385,0.0244,-0.1003,0.0408,0.2164,0.1149,-0.1132,-0.1449,-0.1566,0.0153,0.2145,-0.148,-0.0291,0.2181,0.0583,-0.0263,0.2867,-0.2406,0.0839,0.1929,0.1531,-0.0563,-0.1243,0.2626],[0.2569,-0.0337,0.2048,0.0,0.2351,0.2823,0.0695,-0.2097,0.0511,-0.2146,0.0846,-0.0489,0.0666,0.103,0.003,0.1515,-0.1202,-0.0164,0.2898,-0.1193,-0.2824,-0.0519,-0.2095,-0.2153,-0.0729,-0.1877,-0.0096,-0.0641],[0.0268,-0.2829,0.2385,-0.2351,0.0,0.5172,0.0134,-0.4264,0.5616,-0.0191,0.0403,-0.0925,-0.1923,0.0407,0.2324,0.0665,-0.0054,0.2054,0.4597,-0.3214,-0.212,-0.0473,-0.1454,-0.1062,0.2191,-0.3696,-0.1201,0.0518],[-0.0476,0.015,-0.0244,-0.2823,-0.5172,0.0,-0.0352,0.1039,-0.0509,0.1482,-0.3333,-0.1805,-0.0576,-0.1351,-0.0361,-0.2745,0.0268,-0.0019,0.0193,0.4848,0.3236,-0.1487,0.3859,0.3273,0.1151,-0.0071,0.0612,0.1688],[0.0497,0.0125,0.1003,-0.0695,-0.0134,0.0352,0.0,-0.0073,-0.0556,0.0255,-0.0781,-0.0839,-0.0185,0.0364,0.0596,-0.0325,-0.1605,0.1445,0.2174,-0.0778,0.0034,-0.1224,-0.0545,-0.0172,-0.0641,0.0361,0.0509,0.0648],[0.1446,0.1028,-0.0408,0.2097,0.4264,-0.1039,0.0073,0.0,-0.1524,-0.1362,0.2532,0.0857,0.1029,0.0491,-0.1295,0.1634,-0.0767,0.002,0.0521,-0.1635,-0.2575,0.0893,-0.1808,-0.2163,-0.1808,0.0512,0.0137,-0.1678],[-0.0799,-0.1042,-0.2164,-0.0511,-0.5616,0.0509,0.0556,0.1524,0.0,0.1701,-0.4124,-0.0083,0.0096,-0.2043,0.0081,-0.2629,0.0805,-0.108,-0.0334,0.3643,0.2395,0.0047,0.3244,0.2547,0.0289,0.0438,0.1266,0.172],[0.0452,0.0231,-0.1149,0.2146,0.0191,-0.1482,-0.0255,0.1362,-0.1701,0.0,-0.0502,0.1428,0.0386,-0.1014,-0.1585,0.2188,0.0921,-0.1616,-0.1798,0.0396,-0.0048,0.2253,0.0229,-0.0267,-0.1373,0.0959,0.0638,-0.0982],[-0.0619,-0.2396,0.1132,-0.0846,-0.0403,0.3333,0.0781,-0.2532,0.4124,0.0502,0.0,0.0208,-0.0573,0.1149,0.2455,0.0095,0.0408,0.1066,0.2936,-0.5075,-0.2199,0.0229,-0.2387,-0.1731,0.0871,-0.0573,0.0052,0.0218],[0.1334,-0.0185,0.1449,0.0489,0.0925,0.1805,0.0839,-0.0857,0.0083,-0.1428,-0.0208,0.0,0.0697,0.0723,0.0165,0.0728,-0.067,-0.0299,0.1985,-0.0545,-0.154,-0.0265,-0.1567,-0.1789,-0.042,-0.1201,0.0084,-0.0916],[0.0762,0.0487,0.1566,-0.0666,0.1923,0.0576,0.0185,-0.1029,-0.0096,-0.0386,0.0573,-0.0697,0.0,0.0494,0.0467,0.0336,-0.1066,0.1735,0.2134,-0.211,-0.1799,-0.0177,-0.1607,-0.1332,-0.016,0.0132,-0.0096,-0.031],[-0.0944,-0.1892,-0.0153,-0.103,-0.0407,0.1351,-0.0364,-0.0491,0.2043,0.1014,-0.1149,-0.0723,-0.0494,0.0,0.1107,-0.0069,0.0928,-0.0204,0.1045,-0.109,-0.0217,-0.0404,0.0625,0.0185,0.0181,0.0971,-0.0351,0.0571],[-0.1126,-0.0733,-0.2145,-0.003,-0.2324,0.0361,-0.0596,0.1295,-0.0081,0.1585,-0.2455,-0.0165,-0.0467,-0.1107,0.0,-0.192,0.0241,0.0427,0.0125,0.1122,0.1559,-0.058,0.1961,0.2214,-0.0759,0.1762,0.0741,0.129],[-0.131,-0.0296,0.148,-0.1515,-0.0665,0.2745,0.0325,-0.1634,0.2629,-0.2188,-0.0095,-0.0728,-0.0336,0.0069,0.192,0.0,-0.1064,0.065,0.1241,0.1231,0.0089,-0.1743,-0.0598,0.0755,0.2537,-0.4194,-0.0626,0.0898],[0.0646,-0.0604,0.0291,0.1202,0.0054,-0.0268,0.1605,0.0767,-0.0805,-0.0921,-0.0408,0.067,0.1066,-0.0928,-0.0241,0.1064,0.0,-0.1203,0.1016,0.0872,-0.0486,0.0315,-0.1123,-0.0992,-0.094,-0.0528,-0.0071,-0.0211],[-0.1413,0.0776,-0.2181,0.0164,-0.2054,0.0019,-0.1445,-0.002,0.108,0.1616,-0.1066,0.0299,-0.1735,0.0204,-0.0427,-0.065,0.1203,0.0,-0.3393,0.1902,0.1933,-0.0161,0.2217,0.1449,0.089,0.0709,0.0151,0.0095],[-0.212,-0.0083,-0.0583,-0.2898,-0.4597,-0.0193,-0.2174,-0.0521,0.0334,0.1798,-0.2936,-0.1985,-0.2134,-0.1045,-0.0125,-0.1241,-0.1016,0.3393,0.0,0.2984,0.3992,-0.2295,0.4527,0.5176,0.0264,-0.0512,0.065,0.3583],[-0.0181,0.267,0.0263,0.1193,0.3214,-0.4848,0.0778,0.1635,-0.3643,-0.0396,0.5075,0.0545,0.211,0.109,-0.1122,-0.1231,-0.0872,-0.1902,-0.2984,0.0,0.0016,0.0134,-0.0276,-0.0848,-0.0222,0.1383,-0.0498,-0.1136],[-0.0241,0.1069,-0.2867,0.2824,0.212,-0.3236,-0.0034,0.2575,-0.2395,0.0048,0.2199,0.154,0.1799,0.0217,-0.1559,-0.0089,0.0486,-0.1933,-0.3992,-0.0016,0.0,0.1405,0.0251,-0.0259,-0.14,0.2068,0.0363,-0.1057],[0.1194,-0.0246,0.2406,0.0519,0.0473,0.1487,0.1224,-0.0893,-0.0047,-0.2253,-0.0229,0.0265,0.0177,0.0404,0.058,0.1743,-0.0315,0.0161,0.2295,-0.0134,-0.1405,0.0,-0.2603,-0.1994,0.0178,-0.246,0.0023,-0.1125],[0.2533,0.0807,-0.0839,0.2095,0.1454,-0.3859,0.0545,0.1808,-0.3244,-0.0229,0.2387,0.1567,0.1607,-0.0625,-0.1961,0.0598,0.1123,-0.2217,-0.4527,0.0276,-0.0251,0.2603,0.0,-0.0517,-0.0674,0.1374,0.0311,-0.1793],[0.008,0.2004,-0.1929,0.2153,0.1062,-0.3273,0.0172,0.2163,-0.2547,0.0267,0.1731,0.1789,0.1332,-0.0185,-0.2214,-0.0755,0.0992,-0.1449,-0.5176,0.0848,0.0259,0.1994,0.0517,0.0,-0.041,0.178,0.0522,-0.1659],[-0.0536,-0.0511,-0.1531,0.0729,-0.2191,-0.1151,0.0641,0.1808,-0.0289,0.1373,-0.0871,0.042,0.016,-0.0181,0.0759,-0.2537,0.094,-0.089,-0.0264,0.0222,0.14,-0.0178,0.0674,0.041,0.0,0.1461,0.025,0.0427],[0.1205,-0.0818,0.0563,0.1877,0.3696,0.0071,-0.0361,-0.0512,-0.0438,-0.0959,0.0573,0.1201,-0.0132,-0.0971,-0.1762,0.4194,0.0528,-0.0709,0.0512,-0.1383,-0.2068,0.246,-0.1374,-0.178,-0.1461,0.0,-0.0487,-0.1924],[0.0252,0.156,0.1243,0.0096,0.1201,-0.0612,-0.0509,-0.0137,-0.1266,-0.0638,-0.0052,-0.0084,0.0096,0.0351,-0.0741,0.0626,0.0071,-0.0151,-0.065,0.0498,-0.0363,-0.0023,-0.0311,-0.0522,-0.025,0.0487,0.0,-0.0735],[-0.1014,0.1323,-0.2626,0.0641,-0.0518,-0.1688,-0.0648,0.1678,-0.172,0.0982,-0.0218,0.0916,0.031,-0.0571,-0.129,-0.0898,0.0211,-0.0095,-0.3583,0.1136,0.1057,0.1125,0.1793,0.1659,-0.0427,0.1924,0.0735,0.0]],"ally":[[0.0,0.0308,0.0195,-0.2629,-0.0068,0.1271,-0.0276,-0.1054,-0.026,-0.082,0.0365,0.0514,-0.0393,0.0452,-0.0732,-0.0498,-0.0824,0.0628,0.0388,-0.0275,0.0052,0.0666,0.0563,0.1376,0.0586,-0.0358,0.0245,0.0576],[0.0308,0.0,0.0611,-0.2126,0.0224,0.0177,-0.0745,-0.0772,-0.0002,-0.0586,0.055,-0.0097,-0.0719,0.0924,-0.0507,-0.1221,-0.0739,0.0664,-0.0055,0.0909,0.0735,-0.0686,0.1055,0.0471,0.0669,-0.0356,0.024,0.1],[0.0195,0.0611,0.0,-0.1018,-0.1246,-0.0064,0.0816,-0.1113,-0.0421,-0.1064,0.0404,0.1683,0.0392,0.0517,-0.0392,-0.086,-0.0118,0.0522,-0.053,0.009,-0.0307,0.1325,-0.08,0.0031,0.0807,-0.0463,0.0856,0.0352],[-0.2629,-0.2126,-0.1018,0.0,-0.2424,0.0671,0.0946,0.157,0.1182,0.1187,-0.2044,0.1389,0.064,-0.1214,0.0831,-0.1843,0.1293,-0.1577,-0.224,0.132,0.1193,0.1,0.0305,-0.0204,0.0652,0.119,0.1281,0.039],[-0.0068,0.0224,-0.1246,-0.2424,0.0,0.0029,0.0525,-0.0128,-0.1213,-0.0781,-0.0745,0.1728,0.0048,-0.0274,-0.0349,-0.0499,-0.0049,0.0498,-0.1289,0.0647,0.0868,0.1485,-0.0255,0.1667,0.0227,-0.0091,0.1051,0.0885],[0.1271,0.0177,-0.0064,0.0671,0.0029,0.0,-0.0354,0.012,-0.1068,0.0219,0.0893,-0.0292,0.0007,-0.0069,-0.0483,0.2852,0.0137,-0.0602,0.0669,-0.0753,-0.127,0.0146,-0.0301,-0.0351,-0.0876,0.0415,-0.0262,-0.0632],[-0.0276,-0.0745,0.0816,0.0946,0.0525,-0.0354,0.0,0.0003,-0.0381,-0.0013,0.0016,-0.0158,-0.0143,-0.0353,-0.0285,0.1411,0.0023,-0.0187,0.0588,-0.0083,-0.0434,0.0098,-0.0029,-0.0346,-0.0112,0.0061,0.0021,-0.0698],[-0.1054,-0.0772,-0.1113,0.157,-0.0128,0.012,0.0003,0.0,0.0649,0.0479,-0.1102,0.0288,0.0203,-0.0461,0.0988,-0.1153,0.0695,0.0082,-0.0596,0.0563,0.0504,0.0029,0.0228,-0.0189,-0.0205,0.0313,-0.0135,-0.0061],[-0.026,-0.0002,-0.0421,0.1182,-0.1213,-0.1068,-0.0381,0.0649,0.0,0.0722,0.0214,-0.0398,0.0028,-0.0288,0.02,0.0688,0.0835,-0.0676,-0.0692,0.0568,0.0016,-0.0137,0.0709,0.0083,-0.0108,0.051,-0.0297,-0.0253],[-0.082,-0.0586,-0.1064,0.1187,-0.0781,0.0219,-0.0013,0.0479,0.0722,0.0,-0.0679,-0.0009,0.0497,-0.0679,0.0987,-0.1116,0.121,-0.0464,-0.0255,0.0724,0.038,-0.0361,0.0638,-0.0285,0.0124,0.0301,-0.0433,0.0083],[0.0365,0.055,0.0404,-0.2044,-0.0745,0.0893,0.0016,-0.1102,0.0214,-0.0679,0.0,0.0539,-0.0356,0.0715,-0.0305,-0.0559,-0.0579,0.0704,0.0138,-0.0225,0.0052,0.0678,-0.0088,0.0983,0.0898,-0.0748,0.0073,0.0319],[0.0514,-0.0097,0.1683,0.1389,0.1728,-0.0292,-0.0158,0.0288,-0.0398,-0.0009,0.0539,0.0,-0.0519,0.0395,-0.0675,0.2088,-0.0717,0.0173,0.1585,-0.0994,-0.0708,-0.0439,-0.1184,-0.1585,-0.1325,-0.0232,-0.0159,-0.1171],[-0.0393,-0.0719,0.0392,0.064,0.0048,0.0007,-0.0143,0.0203,0.0028,0.0497,-0.0356,-0.0519,0.0,-0.0456,-0.0138,0.0459,-0.0031,0.0175,0.0405,-0.0056,-0.0253,0.0054,0.0212,-0.0135,0.0054,0.0234,0.0136,-0.0419],[0.0452,0.0924,0.0517,-0.1214,-0.0274,-0.0069,-0.0353,-0.0461,-0.0288,-0.0679,0.0715,0.0395,-0.0456,0.0,-0.0775,0.0108,-0.0445,0.043,0.0654,-0.0149,-0.0055,0.0409,0.0118,0.0317,0.0179,-0.0183,0.0274,-0.0074],[-0.0732,-0.0507,-0.0392,0.0831,-0.0349,-0.0483,-0.0285,0.0988,0.02,0.0987,-0.0305,-0.0675,-0.0138,-0.0775,0.0,0.0498,0.0012,-0.0234,-0.0293,0.0435,0.0363,-0.0067,0.0676,0.0398,-0.0266,0.0512,-0.005,-0.0258],[-0.0498,-0.1221,-0.086,-0.1843,-0.0499,0.2852,0.1411,-0.1153,0.0688,-0.1116,-0.0559,0.2088,0.0459,0.0108,0.0498,0.0,-0.103,-0.1406,-0.1244,-0.1943,-0.0007,0.2494,-0.1599,0.0731,0.1408,-0.0167,0.1252,0.095],[-0.0824,-0.0739,-0.0118,0.1293,-0.0049,0.0137,0.0023,0.0695,0.0835,0.121,-0.0579,-0.0717,-0.0031,-0.0445,0.0012,-0.103,0.0,-0.0677,-0.0349,0.0521,0.0242,-0.0455,0.0553,-0.0227,0.011,0.069,0.0005,-0.0161],[0.0628,0.0664,0.0522,-0.1577,0.0498,-0.0602,-0.0187,0.0082,-0.0676,-0.0464,0.0704,0.0173,0.0175,0.043,-0.0234,-0.1406,-0.0677,0.0,0.0554,-0.0117,0.0186,0.0021,-0.0131,0.0402,-0.0366,-0.0165,0.0344,0.13],[0.0388,-0.0055,-0.053,-0.224,-0.1289,0.0669,0.0588,-0.0596,-0.0692,-0.0255,0.0138,0.1585,0.0405,0.0654,-0.0293,-0.1244,-0.0349,0.0554,0.0,-0.1109,-0.0238,0.1882,-0.0925,0.1306,0.0208,-0.0357,0.1205,0.0703],[-0.0275,0.0909,0.009,0.132,0.0647,-0.0753,-0.0083,0.0563,0.0568,0.0724,-0.0225,-0.0994,-0.0056,-0.0149,0.0435,-0.1943,0.0521,-0.0117,-0.1109,0.0,0.0571,-0.1115,0.0941,-0.0001,0.0489,0.0113,-0.0724,-0.0374],[0.0052,0.0735,-0.0307,0.1193,0.0868,-0.127,-0.0434,0.0504,0.0016,0.038,0.0052,-0.0708,-0.0253,-0.0055,0.0363,-0.0007,0.0242,0.0186,-0.0238,0.0571,0.0,-0.0916,0.0261,-0.0313,-0.0472,0.0129,-0.0596,-0.0037],[0.0666,-0.0686,0.1325,0.1,0.1485,0.0146,0.0098,0.0029,-0.0137,-0.0361,0.0678,-0.0439,0.0054,0.0409,-0.0067,0.2494,-0.0455,0.0021,0.1882,-0.1115,-0.0916,0.0,-0.2142,-0.1596,-0.1061,-0.0443,-0.0356,-0.0784],[0.0563,0.1055,-0.08,0.0305,-0.0255,-0.0301,-0.0029,0.0228,0.0709,0.0638,-0.0088,-0.1184,0.0212,0.0118,0.0676,-0.1599,0.0553,-0.0131,-0.0925,0.0941,0.0261,-0.2142,0.0,0.0315,0.0521,0.0594,-0.0584,0.0517],[0.1376,0.0471,0.0031,-0.0204,0.1667,-0.0351,-0.0346,-0.0189,0.0083,-0.0285,0.0983,-0.1585,-0.0135,0.0317,0.0398,0.0731,-0.0227,0.0402,0.1306,-0.0001,-0.0313,-0.1596,0.0315,0.0,-0.058,-0.0691,-0.1254,-0.0289],[0.0586,0.0669,0.0807,0.0652,0.0227,-0.0876,-0.0112,-0.0205,-0.0108,0.0124,0.0898,-0.1325,0.0054,0.0179,-0.0266,0.1408,0.011,-0.0366,0.0208,0.0489,-0.0472,-0.1061,0.0521,-0.058,0.0,-0.0304,-0.0813,-0.0187],[-0.0358,-0.0356,-0.0463,0.119,-0.0091,0.0415,0.0061,0.0313,0.051,0.0301,-0.0748,-0.0232,0.0234,-0.0183,0.0512,-0.0167,0.069,-0.0165,-0.0357,0.0113,0.0129,-0.0443,0.0594,-0.0691,-0.0304,0.0,-0.0317,-0.0311],[0.0245,0.024,0.0856,0.1281,0.1051,-0.0262,0.0021,-0.0135,-0.0297,-0.0433,0.0073,-0.0159,0.0136,0.0274,-0.005,0.1252,0.0005,0.0344,0.1205,-0.0724,-0.0596,-0.0356,-0.0584,-0.1254,-0.0813,-0.0317,0.0,-0.1272],[0.0576,0.1,0.0352,0.039,0.0885,-0.0632,-0.0698,-0.0061,-0.0253,0.0083,0.0319,-0.1171,-0.0419,-0.0074,-0.0258,0.095,-0.0161,0.13,0.0703,-0.0374,-0.0037,-0.0784,0.0517,-0.0289,-0.0187,-0.0311,-0.1272,0.0]],"meta":{"real_games":71530,"cv_model_acc":65.37}},"3v3":{"base":[0.3362,0.1209,0.2103,-0.6015,0.7501,0.3594,0.006,-0.1748,0.1479,-0.345,0.393,-0.336,0.1709,0.3113,-0.0631,-0.2318,-0.4115,0.1215,0.656,-0.1757,-0.218,-0.3596,-0.1035,-0.0598,0.0959,-0.3242,-0.2422,-0.0328],"role_comp":{"MMM":-0.3804,"MMR":-0.4242,"MMS":-0.0377,"MRR":-0.4256,"MRS":0.0,"MSS":-0.138,"RRR":-0.3854,"RRS":0.0645,"RSS":-0.0669,"SSS":-0.3501},"enemy":[[0.0,-0.0025,0.093,-0.0713,-0.0435,-0.0002,-0.0088,-0.0456,0.0219,-0.0277,0.0264,-0.0329,-0.0192,0.0395,0.0508,0.1117,0.006,0.0541,0.1015,-0.0155,-0.0233,0.003,-0.138,-0.0277,-0.0028,-0.0548,0.0073,0.0089],[0.0025,0.0,0.0004,0.0512,0.0921,-0.0442,-0.0146,-0.0149,0.0028,0.0083,0.1117,0.0139,-0.0459,0.1089,0.0234,0.0504,0.0431,-0.0775,-0.02,-0.12,-0.0292,0.0347,-0.0157,-0.0742,-0.0118,0.0574,-0.0615,-0.0634],[-0.093,-0.0004,0.0,-0.0131,-0.1293,-0.0347,-0.0444,0.0633,0.0527,0.042,-0.0593,-0.0505,-0.041,0.0161,0.079,-0.013,0.0072,0.0811,0.0083,-0.021,0.11,-0.0943,0.0173,0.0391,0.0093,-0.0014,-0.0179,0.1001],[0.0713,-0.0512,0.0131,0.0,0.0527,0.1865,0.0254,-0.0589,0.0379,-0.0844,0.0129,-0.0179,0.0528,-0.0151,0.0081,0.0682,-0.0532,-0.034,0.1794,-0.0413,-0.1061,-0.0005,-0.081,-0.0768,-0.0229,-0.078,0.0087,-0.0224],[0.0435,-0.0921,0.1293,-0.0527,0.0,0.1611,0.0331,-0.1579,0.1997,-0.0446,0.0316,0.003,-0.0355,0.0674,0.0858,0.052,0.0254,0.0404,0.2157,-0.1749,-0.1204,-0.0283,-0.0973,-0.0826,0.0291,-0.1869,-0.0078,-0.0003],[0.0002,0.0442,0.0347,-0.1865,-0.1611,0.0,-0.0084,-0.0007,0.0083,0.019,-0.1117,-0.104,-0.014,-0.0276,-0.0123,-0.1523,0.0,0.0317,0.0321,0.2441,0.1177,-0.1201,0.1285,0.1351,0.0678,-0.0264,0.0078,0.072],[0.0088,0.0146,0.0444,-0.0254,-0.0331,0.0084,0.0,0.018,-0.0228,0.0086,-0.0386,-0.0247,0.014,0.0102,0.026,-0.0138,-0.0666,0.0675,0.1045,-0.0414,-0.0101,-0.0376,-0.0363,-0.0277,-0.0283,0.0177,0.0296,0.029],[0.0456,0.0149,-0.0633,0.0589,0.1579,0.0007,-0.018,0.0,-0.0465,-0.0263,0.0935,0.0305,-0.0029,0.0052,-0.0421,0.0585,-0.0346,0.0201,0.0479,-0.0718,-0.0848,0.0529,-0.0596,-0.0623,-0.0522,0.0273,-0.0021,-0.0602],[-0.0219,-0.0028,-0.0527,-0.0379,-0.1997,-0.0083,0.0228,0.0465,0.0,0.0607,-0.1539,-0.0054,0.011,-0.0572,-0.0126,-0.1436,0.0239,-0.0177,-0.0373,0.1691,0.0915,-0.0388,0.1187,0.0956,0.0262,0.0204,0.0496,0.061],[0.0277,-0.0083,-0.042,0.0844,0.0446,-0.019,-0.0086,0.0263,-0.0607,0.0,-0.0125,0.0401,-0.0063,-0.0411,-0.0574,0.0835,0.0139,-0.0692,-0.0676,0.0138,-0.0094,0.0852,0.0157,-0.0167,-0.0269,0.0393,-0.0022,-0.0397],[-0.0264,-0.1117,0.0593,-0.0129,-0.0316,0.1117,0.0386,-0.0935,0.1539,0.0125,0.0,0.0425,-0.0052,0.0575,0.0945,0.0268,0.0384,0.0323,0.1417,-0.2496,-0.112,0.033,-0.1081,-0.0747,0.0065,-0.0426,0.0318,0.0047],[0.0329,-0.0139,0.0505,0.0179,-0.003,0.104,0.0247,-0.0305,0.0054,-0.0401,-0.0425,0.0,0.0454,-0.0035,-0.001,0.0267,-0.0278,0.001,0.0898,-0.017,-0.0547,0.0077,-0.058,-0.0613,-0.0242,-0.0347,0.0153,-0.0258],[0.0192,0.0459,0.041,-0.0528,0.0355,0.014,-0.014,0.0029,-0.011,0.0063,0.0052,-0.0454,0.0,0.0265,0.024,-0.0161,-0.0503,0.0966,0.1087,-0.0869,-0.0452,-0.031,-0.0477,-0.038,-0.0152,0.0159,0.0085,0.0069],[-0.0395,-0.1089,-0.0161,0.0151,-0.0674,0.0276,-0.0102,-0.0052,0.0572,0.0411,-0.0575,0.0035,-0.0265,0.0,0.0368,0.0634,0.0777,-0.0362,0.0344,-0.0561,-0.015,0.032,0.0264,-0.0022,-0.0224,0.0534,-0.0006,0.0013],[-0.0508,-0.0234,-0.079,-0.0081,-0.0858,0.0123,-0.026,0.0421,0.0126,0.0574,-0.0945,0.001,-0.024,-0.0368,0.0,-0.1028,0.0153,0.0334,-0.011,0.0458,0.0651,-0.0249,0.0788,0.0804,-0.0182,0.0791,0.0167,0.0523],[-0.1117,-0.0504,0.013,-0.0682,-0.052,0.1523,0.0138,-0.0585,0.1436,-0.0835,-0.0268,-0.0267,0.0161,-0.0634,0.1028,0.0,-0.0422,0.0153,0.0962,0.0598,0.0167,-0.0788,0.0012,0.0546,0.108,-0.1806,-0.0148,0.0551],[-0.006,-0.0431,-0.0072,0.0532,-0.0254,-0.0,0.0666,0.0346,-0.0239,-0.0139,-0.0384,0.0278,0.0503,-0.0777,-0.0153,0.0422,0.0,-0.0296,0.0344,0.0436,-0.0207,0.0356,-0.0266,-0.0335,-0.0268,-0.0112,0.009,-0.009],[-0.0541,0.0775,-0.0811,0.034,-0.0404,-0.0317,-0.0675,-0.0201,0.0177,0.0692,-0.0323,-0.001,-0.0966,0.0362,-0.0334,-0.0153,0.0296,0.0,-0.189,0.0882,0.1,-0.0281,0.1134,0.0682,0.0236,0.0538,-0.0156,-0.0033],[-0.1015,0.02,-0.0083,-0.1794,-0.2157,-0.0321,-0.1045,-0.0479,0.0373,0.0676,-0.1417,-0.0898,-0.1087,-0.0344,0.011,-0.0962,-0.0344,0.189,0.0,0.1518,0.2139,-0.1286,0.1998,0.2576,0.0178,-0.0482,0.0349,0.1935],[0.0155,0.12,0.021,0.0413,0.1749,-0.2441,0.0414,0.0718,-0.1691,-0.0138,0.2496,0.017,0.0869,0.0561,-0.0458,-0.0598,-0.0436,-0.0882,-0.1518,0.0,-0.0092,0.0024,-0.0156,-0.0414,-0.0026,0.0553,-0.0221,-0.0508],[0.0233,0.0292,-0.11,0.1061,0.1204,-0.1177,0.0101,0.0848,-0.0915,0.0094,0.112,0.0547,0.0452,0.015,-0.0651,-0.0167,0.0207,-0.1,-0.2139,0.0092,0.0,0.0671,0.0153,-0.0118,-0.0153,0.0731,-0.0119,-0.0536],[-0.003,-0.0347,0.0943,0.0005,0.0283,0.1201,0.0376,-0.0529,0.0388,-0.0852,-0.033,-0.0077,0.031,-0.032,0.0249,0.0788,-0.0356,0.0281,0.1286,-0.0024,-0.0671,0.0,-0.0924,-0.0642,0.025,-0.1032,-0.0117,-0.0338],[0.138,0.0157,-0.0173,0.081,0.0973,-0.1285,0.0363,0.0596,-0.1187,-0.0157,0.1081,0.058,0.0477,-0.0264,-0.0788,-0.0012,0.0266,-0.1134,-0.1998,0.0156,-0.0153,0.0924,0.0,-0.0246,-0.001,0.0517,-0.008,-0.0784],[0.0277,0.0742,-0.0391,0.0768,0.0826,-0.1351,0.0277,0.0623,-0.0956,0.0167,0.0747,0.0613,0.038,0.0022,-0.0804,-0.0546,0.0335,-0.0682,-0.2576,0.0414,0.0118,0.0642,0.0246,0.0,0.0117,0.0733,-0.0054,-0.0728],[0.0028,0.0118,-0.0093,0.0229,-0.0291,-0.0678,0.0283,0.0522,-0.0262,0.0269,-0.0065,0.0242,0.0152,0.0224,0.0182,-0.108,0.0268,-0.0236,-0.0178,0.0026,0.0153,-0.025,0.001,-0.0117,0.0,0.0585,0.0066,0.0024],[0.0548,-0.0574,0.0014,0.078,0.1869,0.0264,-0.0177,-0.0273,-0.0204,-0.0393,0.0426,0.0347,-0.0159,-0.0534,-0.0791,0.1806,0.0112,-0.0538,0.0482,-0.0553,-0.0731,0.1032,-0.0517,-0.0733,-0.0585,0.0,-0.038,-0.0718],[-0.0073,0.0615,0.0179,-0.0087,0.0078,-0.0078,-0.0296,0.0021,-0.0496,0.0022,-0.0318,-0.0153,-0.0085,0.0006,-0.0167,0.0148,-0.009,0.0156,-0.0349,0.0221,0.0119,0.0117,0.008,0.0054,-0.0066,0.038,0.0,-0.0075],[-0.0089,0.0634,-0.1001,0.0224,0.0003,-0.072,-0.029,0.0602,-0.061,0.0397,-0.0047,0.0258,-0.0069,-0.0013,-0.0523,-0.0551,0.009,0.0033,-0.1935,0.0508,0.0536,0.0338,0.0784,0.0728,-0.0024,0.0718,0.0075,0.0]],"ally":[[0.0,-0.0105,0.0362,-0.1195,0.0085,0.0818,0.0076,-0.0463,0.0298,-0.035,0.0093,0.0133,0.0011,-0.0073,-0.0147,-0.0143,-0.0304,0.0204,-0.0314,-0.004,0.0094,-0.0119,0.0183,0.0473,0.0551,-0.0277,-0.0031,0.0222],[-0.0105,0.0,0.0319,-0.0797,-0.004,0.0314,-0.0178,-0.0323,0.0362,-0.0171,-0.0009,-0.0069,-0.0281,-0.0157,0.0003,-0.0426,-0.0165,0.0075,-0.0458,0.0549,0.0336,-0.0424,0.0517,0.029,0.0418,-0.0145,0.0093,0.0504],[0.0362,0.0319,0.0,-0.0304,0.0176,0.0006,0.0205,-0.0429,0.0011,-0.0459,0.0357,0.0288,0.0065,0.0335,-0.0209,0.0365,-0.0174,0.0274,-0.0266,-0.0014,-0.0304,0.002,-0.0285,-0.0349,0.035,-0.0273,0.0071,-0.0093],[-0.1195,-0.0797,-0.0304,0.0,-0.079,0.0468,0.037,0.0219,0.0442,0.0366,-0.0795,0.043,0.0278,-0.0683,0.0435,-0.0284,0.0462,-0.0407,-0.0754,0.0244,0.0218,0.0679,0.0097,-0.0011,0.0366,0.0374,0.0364,0.0099],[0.0085,-0.004,0.0176,-0.079,0.0,0.0175,0.0302,-0.0251,-0.007,-0.0346,-0.0076,0.0419,0.0064,0.004,-0.0119,0.0218,0.0046,0.0409,-0.0736,-0.0006,0.0063,0.0005,-0.0122,0.0299,0.0308,-0.0204,0.0087,0.0212],[0.0818,0.0314,0.0006,0.0468,0.0175,0.0,-0.0327,0.0268,-0.0785,0.021,0.046,-0.0149,-0.0276,0.0446,-0.0366,0.0394,0.0075,-0.0249,0.0126,-0.0311,-0.0238,0.0117,-0.011,-0.0225,-0.0724,0.0277,0.0037,-0.0355],[0.0076,-0.0178,0.0205,0.037,0.0302,-0.0327,0.0,-0.0027,-0.0235,0.0036,0.0056,-0.0032,-0.0077,0.0018,-0.009,0.0096,0.0071,-0.0224,0.0187,-0.0006,-0.004,0.0094,-0.0003,-0.0037,-0.0122,0.0063,-0.0009,-0.0187],[-0.0463,-0.0323,-0.0429,0.0219,-0.0251,0.0268,-0.0027,0.0,0.0271,0.0085,-0.0371,-0.0038,0.0092,-0.0222,0.0336,-0.0216,0.0107,0.017,0.0025,0.0115,0.0166,0.0017,0.0153,0.009,0.009,0.0099,-0.0111,0.0096],[0.0298,0.0362,0.0011,0.0442,-0.007,-0.0785,-0.0235,0.0271,0.0,0.0143,0.0294,-0.0198,-0.0173,0.0336,-0.0138,0.0139,0.0154,-0.0178,0.0099,-0.0048,-0.0133,0.0014,-0.0037,-0.0146,-0.0391,0.0181,0.0007,-0.0188],[-0.035,-0.0171,-0.0459,0.0366,-0.0346,0.021,0.0036,0.0085,0.0143,0.0,-0.0193,-0.0023,0.0168,-0.0212,0.0333,-0.01,0.0181,-0.0101,0.0217,0.0055,0.004,0.0083,0.0076,-0.0151,-0.007,0.015,-0.0032,0.0009],[0.0093,-0.0009,0.0357,-0.0795,-0.0076,0.046,0.0056,-0.0371,0.0294,-0.0193,0.0,0.0117,-0.0137,0.0093,-0.0077,0.0063,-0.0218,0.0343,-0.0387,-0.0079,0.0068,-0.0079,-0.003,0.0354,0.0504,-0.0365,-0.0062,0.0146],[0.0133,-0.0069,0.0288,0.043,0.0419,-0.0149,-0.0032,-0.0038,-0.0198,-0.0023,0.0117,0.0,-0.0079,0.0174,-0.0117,0.048,-0.0035,-0.0066,0.0554,-0.0243,-0.022,0.0011,-0.0298,-0.0326,-0.0312,-0.0062,-0.0137,-0.027],[0.0011,-0.0281,0.0065,0.0278,0.0064,-0.0276,-0.0077,0.0092,-0.0173,0.0168,-0.0137,-0.0079,0.0,-0.0076,-0.0053,-0.0214,0.0088,-0.0169,0.0041,0.0184,0.0135,0.004,0.0154,0.0147,-0.003,0.0128,0.0052,-0.0072],[-0.0073,-0.0157,0.0335,-0.0683,0.004,0.0446,0.0018,-0.0222,0.0336,-0.0212,0.0093,0.0174,-0.0076,0.0,-0.0145,-0.0164,-0.0196,0.0034,-0.0244,0.0047,-0.0003,-0.0093,0.0162,0.0241,0.0397,-0.0175,0.0019,0.0131],[-0.0147,0.0003,-0.0209,0.0435,-0.0119,-0.0366,-0.009,0.0336,-0.0138,0.0333,-0.0077,-0.0117,-0.0053,-0.0145,0.0,-0.0102,0.0094,-0.0105,-0.0137,0.0163,0.0119,0.013,0.0151,0.0088,-0.022,0.0248,0.0015,-0.0061],[-0.0143,-0.0426,0.0365,-0.0284,0.0218,0.0394,0.0096,-0.0216,0.0139,-0.01,0.0063,0.048,-0.0214,-0.0164,-0.0102,0.0,-0.0386,-0.001,-0.0401,-0.0356,0.0102,0.0672,-0.0288,0.0094,0.0265,-0.0145,0.0223,0.0085],[-0.0304,-0.0165,-0.0174,0.0462,0.0046,0.0075,0.0071,0.0107,0.0154,0.0181,-0.0218,-0.0035,0.0088,-0.0196,0.0094,-0.0386,0.0,-0.0245,0.0011,0.01,0.0049,0.0071,0.0101,-0.0022,0.0071,0.0113,-0.0042,-0.0051],[0.0204,0.0075,0.0274,-0.0407,0.0409,-0.0249,-0.0224,0.017,-0.0178,-0.0101,0.0343,-0.0066,-0.0169,0.0034,-0.0105,-0.001,-0.0245,0.0,0.0106,-0.0033,0.0013,-0.0084,-0.0041,-0.0028,-0.0168,-0.0019,0.0132,0.0372],[-0.0314,-0.0458,-0.0266,-0.0754,-0.0736,0.0126,0.0187,0.0025,0.0099,0.0217,-0.0387,0.0554,0.0041,-0.0244,-0.0137,-0.0401,0.0011,0.0106,0.0,-0.0049,0.0134,0.0455,0.009,0.065,0.0371,0.0017,0.0414,0.0341],[-0.004,0.0549,-0.0014,0.0244,-0.0006,-0.0311,-0.0006,0.0115,-0.0048,0.0055,-0.0079,-0.0243,0.0184,0.0047,0.0163,-0.0356,0.01,-0.0033,-0.0049,0.0,0.0115,-0.0272,0.019,-0.0088,-0.0038,-0.0005,-0.0143,-0.0052],[0.0094,0.0336,-0.0304,0.0218,0.0063,-0.0238,-0.004,0.0166,-0.0133,0.004,0.0068,-0.022,0.0135,-0.0003,0.0119,0.0102,0.0049,0.0013,0.0134,0.0115,0.0,-0.0247,0.0047,-0.0181,-0.0295,0.0127,-0.0158,-0.0059],[-0.0119,-0.0424,0.002,0.0679,0.0005,0.0117,0.0094,0.0017,0.0014,0.0083,-0.0079,0.0011,0.004,-0.0093,0.013,0.0672,0.0071,-0.0084,0.0455,-0.0272,-0.0247,0.0,-0.0446,-0.0348,-0.0164,-0.0022,0.002,-0.0228],[0.0183,0.0517,-0.0285,0.0097,-0.0122,-0.011,-0.0003,0.0153,-0.0037,0.0076,-0.003,-0.0298,0.0154,0.0162,0.0151,-0.0288,0.0101,-0.0041,0.009,0.019,0.0047,-0.0446,0.0,-0.0056,-0.0142,0.0043,-0.0164,0.0059],[0.0473,0.029,-0.0349,-0.0011,0.0299,-0.0225,-0.0037,0.009,-0.0146,-0.0151,0.0354,-0.0326,0.0147,0.0241,0.0088,0.0094,-0.0022,-0.0028,0.065,-0.0088,-0.0181,-0.0348,-0.0056,0.0,-0.0352,-0.0071,-0.0267,-0.0086],[0.0551,0.0418,0.035,0.0366,0.0308,-0.0724,-0.0122,0.009,-0.0391,-0.007,0.0504,-0.0312,-0.003,0.0397,-0.022,0.0265,0.0071,-0.0168,0.0371,-0.0038,-0.0295,-0.0164,-0.0142,-0.0352,0.0,-0.0067,-0.0205,-0.0337],[-0.0277,-0.0145,-0.0273,0.0374,-0.0204,0.0277,0.0063,0.0099,0.0181,0.015,-0.0365,-0.0062,0.0128,-0.0175,0.0248,-0.0145,0.0113,-0.0019,0.0017,-0.0005,0.0127,-0.0022,0.0043,-0.0071,-0.0067,0.0,-0.0045,-0.0023],[-0.0031,0.0093,0.0071,0.0364,0.0087,0.0037,-0.0009,-0.0111,0.0007,-0.0032,-0.0062,-0.0137,0.0052,0.0019,0.0015,0.0223,-0.0042,0.0132,0.0414,-0.0143,-0.0158,0.002,-0.0164,-0.0267,-0.0205,-0.0045,0.0,-0.0188],[0.0222,0.0504,-0.0093,0.0099,0.0212,-0.0355,-0.0187,0.0096,-0.0188,0.0009,0.0146,-0.027,-0.0072,0.0131,-0.0061,0.0085,-0.0051,0.0372,0.0341,-0.0052,-0.0059,-0.0228,0.0059,-0.0086,-0.0337,-0.0023,-0.0188,0.0]],"meta":{"real_games":175557,"cv_model_acc":62.29}}}};
+// Draft search. Runs in a worker, or on the page where workers are unavailable.
+//
+// A position is {mode, steps, idx, teamA, teamB, banA, banB, strength, mirrors, roleLock, poolA, poolB}.
+// Teams and pools are arrays of champion indices; banA / banB list champions side A / B may not pick
+// (a global ban is in both). An empty pool means every champion.
+// Values are win logits; `rate` returns them from the acting side's point of view.
+function createDraftEngine(MODEL) {
+  const N = MODEL.champions.length;
+  const ALL = 2 ** N - 1;
+  const ROLE = MODEL.champions.map(c => "MRS".indexOf(c.role_letter));
+  const CODE = [16, 4, 1];                       // team role count: melee*16 + ranged*4 + support
+  const ROLE_MASK = [0, 1, 2].map(r => ROLE.reduce((m, x, c) => x === r ? m | (1 << c) : m, 0));
+  const ABORT = {};
+  const FLAT = 0.02;                             // logit, half a win point near an even game
+  const now = () => performance.now();
+
+  let mode, steps, base, E, S, roleTab, mirrors, roleLock, pool;
+  const team = [new Int8Array(3), new Int8Array(3)];
+  const size = [0, 0], code = [0, 0], has = [0, 0], ban = [0, 0];
+  let z = 0;                                     // logit for A of everything except role balance
+  let beamPick = 6, beamBan = 5, deadline = Infinity, nodes = 0;
+
+  // Transposition table: the order of picks or bans inside a block does not matter.
+  const TT = 1 << 18, k1 = new Int32Array(TT), k2 = new Int32Array(TT), k3 = new Int32Array(TT),
+    k4 = new Int32Array(TT), k5 = new Int32Array(TT), tv = new Float64Array(TT),
+    tf = new Uint8Array(TT), tm = new Int8Array(TT);
+  let gen = 0;
+
+  const maskOf = list => (list || []).reduce((m, c) => m | (1 << c), 0);
+
+  function setup(pos) {
+    mode = pos.mode; steps = pos.steps; mirrors = pos.mirrors; roleLock = pos.roleLock && mode > 1;
+    const m = MODEL.modes[mode + "v" + mode];
+    base = Float64Array.from(m.base, x => x * pos.strength);
+    E = Float64Array.from(m.enemy.flat());
+    S = m.ally ? Float64Array.from(m.ally.flat()) : new Float64Array(N * N);
+    // Role bonus of a team; an unfinished team counts as its best possible completion.
+    roleTab = new Float64Array(64);
+    const rc = m.role_comp || {};
+    const fill = (a, b, c) => {
+      const left = mode - a - b - c;
+      const v = left === 0 ? (rc["M".repeat(a) + "R".repeat(b) + "S".repeat(c)] || 0)
+        : Math.max(fill(a + 1, b, c), fill(a, b + 1, c), fill(a, b, c + 1));
+      roleTab[a * 16 + b * 4 + c] = v;
+      return v;
+    };
+    if (mode > 1) fill(0, 0, 0);
+    pool = [maskOf(pos.poolA) || ALL, maskOf(pos.poolB) || ALL];
+    ban[0] = maskOf(pos.banA); ban[1] = maskOf(pos.banB);
+    size[0] = size[1] = code[0] = code[1] = has[0] = has[1] = 0; z = 0;
+    for (const c of pos.teamA) add(0, c);
+    for (const c of pos.teamB) add(1, c);
+  }
+
+  // What champion c adds for `side` against the current teams, without role balance.
+  function gain(side, c) {
+    let v = base[c];
+    const own = team[side], opp = team[1 - side], row = c * N;
+    for (let i = 0; i < size[1 - side]; i++) v += E[row + opp[i]];
+    for (let i = 0; i < size[side]; i++) v += S[row + own[i]];
+    return v;
+  }
+  const want = (side, c) => gain(side, c) + roleTab[code[side] + CODE[ROLE[c]]] - roleTab[code[side]];
+  function add(side, c) {
+    const g = gain(side, c);
+    z += side ? -g : g;
+    team[side][size[side]++] = c; code[side] += CODE[ROLE[c]]; has[side] |= 1 << c;
+  }
+  function drop(side, zBefore) {
+    const c = team[side][--size[side]];
+    code[side] -= CODE[ROLE[c]]; has[side] &= ~(1 << c); z = zBefore;
+  }
+  const value = () => z + roleTab[code[0]] - roleTab[code[1]];
+
+  function legalPicks(side) {
+    const free = ALL & ~(ban[side] | has[side] | (mirrors ? 0 : has[1 - side]));
+    let m = free & pool[side];
+    if (roleLock) {
+      let allowed = 0;
+      for (let r = 0; r < 3; r++) {
+        const count = (code[side] / CODE[r] | 0) & 3;
+        const ok = mode === 3 ? !count : r === 2 ? !count : size[side] === 0 || (code[side] & 3) > 0;
+        if (ok) allowed |= ROLE_MASK[r];
+      }
+      if (m & allowed) m &= allowed;
+    }
+    return m || free;                            // a used-up pool must not end the draft
+  }
+  function legalBans(side, scope) {
+    const opp = 1 - side;
+    let m = ALL & ~(ban[opp] | has[opp]);
+    if (scope === "global" || !mirrors) m &= ~has[side];
+    return (m & pool[opp]) || m;
+  }
+  const legal = (step, side) => step[0] === "pick" ? legalPicks(side) : legalBans(side, step[2]);
+
+  // The k champions `side` wants most, always with one of each available role.
+  function shortlist(side, mask, k) {
+    const c = [], v = [];
+    for (let i = 0; i < N; i++) if (mask >> i & 1) {
+      const w = want(side, i);
+      let j = c.length;
+      c.push(i); v.push(w);
+      while (j > 0 && v[j - 1] < w) { v[j] = v[j - 1]; c[j] = c[j - 1]; j--; }
+      v[j] = w; c[j] = i;
+    }
+    if (c.length <= k) return c;
+    const out = c.slice(0, k);
+    if (mode > 1) for (let r = 0; r < 3; r++) {
+      if (out.some(x => ROLE[x] === r)) continue;
+      const extra = c.find(x => ROLE[x] === r);
+      if (extra !== undefined) out.push(extra);
+    }
+    return out;
+  }
+  const candidates = (step, side) => step[0] === "pick"
+    ? shortlist(side, legalPicks(side), beamPick)
+    : shortlist(1 - side, legalBans(side, step[2]), beamBan);
+
+  // Beyond the search depth: finish both teams with the most wanted champions, no more bans.
+  function rollout(i) {
+    if (i >= steps.length) return value();
+    const [action, who] = steps[i];
+    if (action !== "pick") return rollout(i + 1);
+    const before = z, sides = who === "BOTH" ? [0, 1] : [who === "A" ? 0 : 1];
+    const added = [];
+    for (const s of sides) {
+      const m = legalPicks(s);
+      let best = -1, bv = -Infinity;
+      for (let c = 0; c < N; c++) if (m >> c & 1) { const w = want(s, c); if (w > bv) { bv = w; best = c; } }
+      if (best >= 0 && size[s] < mode) { added.push([s, z]); add(s, best); }
+    }
+    const v = rollout(i + 1);
+    while (added.length) { const [s, zb] = added.pop(); drop(s, zb); }
+    z = before;
+    return v;
+  }
+
+  // Apply one side's choice, run fn, undo it.
+  function play(step, side, c, fn) {
+    if (step[0] === "pick") {
+      const before = z;
+      add(side, c);
+      try { return fn(); } finally { drop(side, before); }
+    }
+    const a = ban[0], b = ban[1];
+    if (step[2] === "global") { ban[0] |= 1 << c; ban[1] |= 1 << c; } else ban[1 - side] |= 1 << c;
+    try { return fn(); } finally { ban[0] = a; ban[1] = b; }
+  }
+  // Both sides choose blind. A pick must not see the other pick's legality, so both are checked first.
+  const playBoth = (step, a, b, fn) => play(step, 0, a, () => play(step, 1, b, fn));
+
+  // Regret matching on a zero-sum matrix (rows maximise). Returns mixes and row values.
+  function solve(M, iters) {
+    const na = M.length, nb = M[0].length;
+    const ra = new Float64Array(na), rb = new Float64Array(nb), sa = new Float64Array(na), sb = new Float64Array(nb);
+    let pa = new Float64Array(na).fill(1 / na), pb = new Float64Array(nb).fill(1 / nb);
+    const ea = new Float64Array(na), eb = new Float64Array(nb);
+    const mix = (r, p) => {
+      let t = 0;
+      for (const x of r) if (x > 0) t += x;
+      for (let i = 0; i < r.length; i++) p[i] = t > 1e-12 ? Math.max(0, r[i]) / t : 1 / r.length;
+    };
+    for (let t = 1; t <= iters; t++) {
+      ea.fill(0); eb.fill(0);
+      let v = 0;
+      for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) { ea[i] += M[i][j] * pb[j]; eb[j] += M[i][j] * pa[i]; }
+      for (let i = 0; i < na; i++) v += pa[i] * ea[i];
+      for (let i = 0; i < na; i++) { ra[i] = Math.max(0, ra[i] + ea[i] - v); sa[i] += t * pa[i]; }
+      for (let j = 0; j < nb; j++) { rb[j] = Math.max(0, rb[j] + v - eb[j]); sb[j] += t * pb[j]; }
+      mix(ra, pa); mix(rb, pb);
+    }
+    const norm = s => { const t = s.reduce((x, y) => x + y, 0); return Array.from(s, x => x / t); };
+    const pA = norm(sa), pB = norm(sb);
+    const row = M.map(r => r.reduce((s, x, j) => s + x * pB[j], 0));
+    return {pA, pB, row, v: row.reduce((s, x, i) => s + x * pA[i], 0)};
+  }
+
+  // Logit for A with best play from step i on.
+  function search(i, alpha, beta, depth) {
+    if (i >= steps.length) return value();
+    if ((++nodes & 255) === 0 && now() > deadline) throw ABORT;
+    const step = steps[i], who = step[1];
+    if (who !== "BOTH" && step[0] === "pick" && i === steps.length - 1) {   // last pick: exact, every champion
+      const s = who === "A" ? 0 : 1, m = legalPicks(s);
+      let best = -Infinity;
+      for (let c = 0; c < N; c++) if (m >> c & 1) { const w = want(s, c); if (w > best) best = w; }
+      return value() + (s ? -best : best);
+    }
+    if (depth <= 0) return rollout(i);
+
+    const tag = gen * 1024 + i * 32 + depth | 0;
+    let h = Math.imul(has[0], 0x9E3779B1) ^ Math.imul(has[1], 0x85EBCA6B) ^ Math.imul(ban[0], 0xC2B2AE35) ^ Math.imul(ban[1], 0x27D4EB2F) ^ Math.imul(tag, 0x165667B1);
+    h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = (h ^ h >>> 13) & TT - 1;
+    if (k5[h] === tag && k1[h] === has[0] && k2[h] === has[1] && k3[h] === ban[0] && k4[h] === ban[1]) {
+      if (tf[h] === 1 || (tf[h] === 2 && tv[h] >= beta) || (tf[h] === 3 && tv[h] <= alpha)) return tv[h];
+    }
+    const k = [has[0], has[1], ban[0], ban[1]];
+    let best, move = -1, flag = 1;
+    if (who === "BOTH") {
+      const wide = depth > 1 ? 4 : 6;
+      const [p, b] = [beamPick, beamBan]; beamPick = Math.min(p, wide); beamBan = Math.min(b, wide - 1);
+      const ca = candidates(step, 0), cb = candidates(step, 1);
+      beamPick = p; beamBan = b;
+      best = solve(ca.map(a => cb.map(b2 => playBoth(step, a, b2, () => search(i + 1, -1e9, 1e9, depth - 1)))), 60).v;
+    } else {
+      const s = who === "A" ? 0 : 1, a0 = alpha, b0 = beta;
+      best = s ? Infinity : -Infinity;
+      for (const c of candidates(step, s)) {
+        const v = play(step, s, c, () => search(i + 1, alpha, beta, depth - 1));
+        if (s ? v < best : v > best) { best = v; move = c; }
+        if (s) beta = Math.min(beta, best); else alpha = Math.max(alpha, best);
+        if (alpha >= beta) break;
+      }
+      flag = best <= a0 ? 3 : best >= b0 ? 2 : 1;
+    }
+    k1[h] = k[0]; k2[h] = k[1]; k3[h] = k[2]; k4[h] = k[3]; k5[h] = tag; tv[h] = best; tf[h] = flag; tm[h] = move;
+    return best;
+  }
+
+  // Best continuation after the current board, up to `n` steps (sequential steps only).
+  function line(i, depth, n) {
+    if (n <= 0 || i >= steps.length || steps[i][1] === "BOTH") return [];
+    const step = steps[i], s = step[1] === "A" ? 0 : 1;
+    const last = step[0] === "pick" && i === steps.length - 1;
+    const list = last ? shortlist(s, legalPicks(s), 1) : candidates(step, s);
+    let best = -Infinity, move = list[0];
+    for (const c of list) {
+      const v = play(step, s, c, () => search(i + 1, -1e9, 1e9, Math.max(0, depth - 1))) * (s ? -1 : 1);
+      if (v > best + 1e-9) { best = v; move = c; }
+    }
+    return [move, ...play(step, s, move, () => line(i + 1, Math.max(0, depth - 1), n - 1))];
+  }
+
+  // Choices within 0.05 win points count as equal; the more wanted champion comes first.
+  const level = v => Math.round(v * 500);
+  const byRating = (x, y) => level(y.v) - level(x.v) || (y.mix > .05) - (x.mix > .05) || y.want - x.want;
+
+  function rateOnce(i, side, depth) {
+    const step = steps[i], sgn = side ? -1 : 1, m = legal(step, side);
+    const mine = [];
+    for (let c = 0; c < N; c++) if (m >> c & 1) mine.push(c);
+    const isBan = step[0] === "ban";
+    // How much the team that could play it wants each champion now: the other team for a ban.
+    const wants = new Map(mine.map(c => [c, want(isBan ? 1 - side : side, c)]));
+    if (step[1] !== "BOTH") {
+      const rows = mine.map(c => play(step, side, c, () => ({
+        c, v: sgn * search(i + 1, -1e9, 1e9, depth - 1), want: wants.get(c), next: line(i + 1, depth - 1, 3),
+      })));
+      return {rows, idle: isBan ? sgn * search(i + 1, -1e9, 1e9, depth - 1) : null};
+    }
+    const [p, b] = [beamPick, beamBan]; beamPick = Math.min(p, 8); beamBan = Math.min(b, 6);
+    const theirs = candidates(step, 1 - side);
+    beamPick = p; beamBan = b;
+    const cell = (c, o) => sgn * (side ? playBoth(step, o, c, () => search(i + 1, -1e9, 1e9, depth - 1))
+                                       : playBoth(step, c, o, () => search(i + 1, -1e9, 1e9, depth - 1)));
+    const M = mine.map(c => theirs.map(o => cell(c, o)));
+    const eq = solve(M, 400);
+    const rows = mine.map((c, r) => {
+      let w = 0;
+      for (let j = 1; j < theirs.length; j++) if (M[r][j] < M[r][w]) w = j;
+      return {c, v: eq.row[r], want: wants.get(c), mix: eq.pA[r], worst: M[r][w], worstVs: theirs[w], next: []};
+    });
+    const idle = isBan ? theirs.reduce((s, o, j) => s + eq.pB[j]
+      * sgn * play(step, 1 - side, o, () => search(i + 1, -1e9, 1e9, depth - 1)), 0) : null;
+    return {rows, idle};
+  }
+
+  // Rate every legal choice of `side` ("A"/"B") at the current step. Deepens until `budget` ms are used.
+  // Returns {rows: [{c, v, want, next, mix?, worst?, worstVs?}], idle, depth, left, full}; idle is the value of
+  // wasting a ban, `flat` means no ban is worth half a win point, `full` means the search reached the end of the draft.
+  function rate(pos, side, budget, onFirst) {
+    const s = side === "A" ? 0 : 1, start = now(), left = pos.steps.length - pos.idx;
+    const plan = [];
+    for (const d of [2, 3, 4, 5, 6, 8, 10]) if (d < left) plan.push([d, 6, 5]);
+    plan.push([left, 6, 5], [left, 9, 8], [left, 14, 12]);
+    let out = null;
+    for (const [depth, bp, bb] of plan) {
+      setup(pos);
+      beamPick = bp; beamBan = bb; gen = gen + 1 & 0xFFFFF;
+      deadline = out ? start + budget : Infinity;
+      try {
+        const r = rateOnce(pos.idx, s, depth);
+        r.rows.sort(byRating);
+        // No ban is worth half a win point: rank the harmless ones by how wanted the champion is.
+        const top = Math.max(...r.rows.map(x => x.v)), flat = r.idle !== null && top - r.idle < FLAT;
+        if (flat) {
+          const near = x => x.v > top - FLAT;
+          r.rows.sort((x, y) => near(y) - near(x) || (near(x) ? y.want - x.want : byRating(x, y)));
+        }
+        out = {...r, flat, side, depth, left, beam: bp, full: depth >= left};
+      } catch (e) {
+        if (e !== ABORT) throw e;
+        break;
+      }
+      if (onFirst) { onFirst(out); onFirst = null; }
+      if (now() - start > budget * 0.6) break;
+    }
+    return out;
+  }
+
+  // Parts of the current score, in logits for A.
+  function explain(pos) {
+    setup(pos);
+    const [A, B] = [pos.teamA, pos.teamB];
+    const sum = (list, f) => list.reduce((t, x) => t + f(x), 0);
+    const pairs = T => T.flatMap((x, i) => T.slice(i + 1).map(y => S[x * N + y]));
+    return {
+      total: value(),
+      strength: sum(A, c => base[c]) - sum(B, c => base[c]),
+      counters: sum(A, a => sum(B, b => E[a * N + b])),
+      synergy: sum(pairs(A), x => x) - sum(pairs(B), x => x),
+      roles: roleTab[code[0]] - roleTab[code[1]],
+    };
+  }
+
+  // Parts of what champion c adds for `side`, in logits.
+  function parts(pos, side, c) {
+    setup(pos);
+    const s = side === "A" ? 0 : 1, own = s ? pos.teamB : pos.teamA, opp = s ? pos.teamA : pos.teamB;
+    return {
+      strength: base[c],
+      vs: opp.map(o => ({c: o, v: E[c * N + o]})),
+      with: own.filter(o => o !== c).map(o => ({c: o, v: S[c * N + o]})),
+      roles: size[s] < mode ? roleTab[code[s] + CODE[ROLE[c]]] - roleTab[code[s]] : 0,
+    };
+  }
+
+  function legalList(pos, side) {
+    setup(pos);
+    const m = legal(pos.steps[pos.idx], side === "A" ? 0 : 1);
+    return MODEL.champions.map((_, c) => c).filter(c => m >> c & 1);
+  }
+
+  return {rate, explain, parts, legalList};
+}
+if (typeof module !== "undefined") module.exports = {createDraftEngine};
+
+</script>
+<script>
+const FORMATS = {"bcl_pro": {"name": "BCL Pro (3v3 Snake · 1 GB, 2 Bans, 3 Picks)", "mode": 3, "allow_mirrors": true, "steps": [["ban", "A", "global"], ["ban", "B", "global"], ["ban", "B", "opponent"], ["ban", "A", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"], ["pick", "B", "team"], ["pick", "A", "team"], ["ban", "A", "opponent"], ["ban", "B", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"]]}, "elb": {"name": "ELB Draft (3v3 Snake · 1 GB, 2 Bans, 3 Picks)", "mode": 3, "allow_mirrors": true, "steps": [["ban", "A", "global"], ["ban", "B", "global"], ["ban", "A", "opponent"], ["ban", "B", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"], ["pick", "B", "team"], ["pick", "A", "team"], ["ban", "B", "opponent"], ["ban", "A", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"]]}, "bcl_standard": {"name": "BCL Standard (3v3 Snake · 3 Bans, 3 Picks)", "mode": 3, "allow_mirrors": true, "steps": [["ban", "A", "opponent"], ["ban", "B", "opponent"], ["ban", "B", "opponent"], ["ban", "A", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"], ["pick", "B", "team"], ["pick", "A", "team"], ["ban", "A", "opponent"], ["ban", "B", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"]]}, "coop_c": {"name": "COOP C-Draft (3v3 Snake · 1 GB, 1 Ban, 3 Picks)", "mode": 3, "allow_mirrors": true, "steps": [["ban", "A", "global"], ["ban", "B", "global"], ["pick", "A", "team"], ["pick", "B", "team"], ["pick", "B", "team"], ["pick", "A", "team"], ["ban", "B", "opponent"], ["ban", "A", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"]]}, "dg_cup": {"name": "DG Cup (3v3 Simultaneous · 1 GB, 2 Bans, 3 Picks)", "mode": 3, "allow_mirrors": true, "steps": [["ban", "BOTH", "global"], ["ban", "BOTH", "opponent"], ["pick", "BOTH", "team"], ["pick", "BOTH", "team"], ["ban", "BOTH", "opponent"], ["pick", "BOTH", "team"]]}, "standard": {"name": "Standard (3v3 Simultaneous · 3 Bans, 3 Picks)", "mode": 3, "allow_mirrors": true, "steps": [["ban", "BOTH", "opponent"], ["ban", "BOTH", "opponent"], ["pick", "BOTH", "team"], ["pick", "BOTH", "team"], ["ban", "BOTH", "opponent"], ["pick", "BOTH", "team"]]}, "snake_2v2": {"name": "2v2 Snake (Interleaved · 2 Bans, 2 Picks)", "mode": 2, "allow_mirrors": true, "steps": [["ban", "A", "opponent"], ["ban", "B", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"], ["ban", "B", "opponent"], ["ban", "A", "opponent"], ["pick", "B", "team"], ["pick", "A", "team"]]}, "duel_1v1": {"name": "1v1 Counter-Pick (2 Bans, 1 Pick)", "mode": 1, "allow_mirrors": true, "steps": [["ban", "A", "opponent"], ["ban", "B", "opponent"], ["ban", "B", "opponent"], ["ban", "A", "opponent"], ["pick", "A", "team"], ["pick", "B", "team"]]}};
+const SITE = {"name": "BR Bot Draft", "share": true, "feedback": "https://github.com/brbotdraft/brbotdraft.github.io/issues", "note": "These ratings come from simulated games between AI players, not human games. Use them for ideas, not as a tier list.", "footer": "Champion strengths come from 175,557 simulated 3v3 rounds with varied battlerites; counters and synergy assume one fixed set per champion. The ratings call 62.29% of simulated 3v3 rounds correctly, so treat gaps under a point as even. Updated 2026-12-29. Everything runs in your browser. Unofficial fan project, not affiliated with Stunlock Studios."};
+const $ = id => document.getElementById(id);
+const CH = MODEL.champions, NAME = CH.map(c => c.name);
+const ROLE_NAME = {M: "Melee", R: "Ranged", S: "Support"}, SIDE = {A: "Blue", B: "Red"};
+const other = s => s === "A" ? "B" : "A";
+const AZ = CH.map((_, c) => c).sort((a, b) => NAME[a].localeCompare(NAME[b]));
+const pct = z => 100 / (1 + Math.exp(-z));                       // win logit -> win %
+const pts = z => 25 * z;                                         // logit part -> win points near an even game
+const signed = (x, d = 1) => { const t = Math.abs(x).toFixed(d); return Number(t) === 0 ? t : (x > 0 ? "+" : "−") + t; };
+const tone = x => x >= .05 ? "up" : x <= -.05 ? "down" : "muted";
+const TOP_GAP = 0.5;                                             // within this many points of the best choice
+const engine = createDraftEngine(MODEL);
+
+let st = {
+  format: "bcl_pro", play: "both", strength: 1, mirrors: true, roleLock: false, poolA: [], poolB: [],
+  teamA: [], teamB: [], bansA: [], bansB: [],                    // bans: {c, scope}
+  idx: 0, lock: {A: null, B: null}, log: [], view: "A", target: {side: "A", kind: "pick", i: 0},
+};
+let armed = null;                                                // champion tapped but not locked in yet (touch)
+let metric = "overall", hovered = null, undoStack = [], aiTimer = 0;
+
+// ---------- position ----------
+const fmt = () => FORMATS[st.format];
+const teamOf = s => s === "A" ? st.teamA : st.teamB;
+const bansOf = s => s === "A" ? st.bansA : st.bansB;
+const free = () => st.play === "free";
+const step = () => free() ? null : fmt().steps[st.idx] || null;
+const finished = () => !free() && !step();
+const aiSide = () => st.play === "A" ? "B" : st.play === "B" ? "A" : null;
+
+function bannedFor(side) {                                       // champions `side` may not pick
+  return [...new Set([...st.bansA, ...st.bansB].filter(b => b.scope === "global").map(b => b.c)
+    .concat(bansOf(other(side)).filter(b => b.scope !== "global").map(b => b.c)))].sort((a, b) => a - b);
+}
+function position() {
+  const p = {mode: fmt().mode, steps: fmt().steps, idx: st.idx, teamA: [...st.teamA], teamB: [...st.teamB],
+    banA: bannedFor("A"), banB: bannedFor("B"), strength: st.strength, mirrors: st.mirrors,
+    roleLock: st.roleLock, poolA: st.poolA, poolB: st.poolB};
+  if (free()) {
+    const t = st.target, left = {};
+    if (t.kind === "pick") p["team" + t.side].splice(t.i, 1);    // rate replacements for a filled slot
+    for (const s of "AB") left[s] = p.mode - p["team" + s].length;
+    p.steps = t.kind === "ban" ? [["ban", t.side, "global"]] : [];
+    p.idx = 0;
+    for (let s = t.kind === "ban" ? other(t.side) : t.side; left.A + left.B > 0; s = other(s))
+      if (left[s] > 0) { p.steps.push(["pick", s, "team"]); left[s]--; }
+  }
+  return p;
+}
+// Side whose choice the board shows, or null when the draft is over.
+function actor() {
+  if (free()) return st.target.side;
+  const s = step();
+  if (!s) return null;
+  if (s[1] !== "BOTH") return s[1];
+  if (aiSide()) return other(aiSide());
+  return st.lock[st.view] === null ? st.view : other(st.view);
+}
+const myTurn = () => { const a = actor(); return a !== null && a !== aiSide() && (free() || st.lock[a] === null); };
+
+// ---------- search worker ----------
+const cache = new Map();                                         // position key + side -> {r, final}
+let worker = null, pending = null, jobId = 0;
+const workerSource = $("engine").textContent + `
+  const eng = createDraftEngine(MODEL);
+  onmessage = ({data: {id, pos, sides, budget}}) => {
+    for (const s of sides) {
+      const r = eng.rate(pos, s, budget, first => postMessage({id, side: s, r: first, final: false}));
+      postMessage({id, side: s, r, final: true});
+    }
+  };`;
+const keyOf = (pos, side) => JSON.stringify(pos) + side;
+const ratings = side => { const e = side && cache.get(keyOf(position(), side)); return e || null; };
+
+function analyse() {
+  if (finished()) return;
+  const pos = position();
+  if (!pos.steps.length) return;
+  const both = !free() && step()[1] === "BOTH";
+  const sides = (both ? ["A", "B"] : [actor()]).filter(s => !(cache.get(keyOf(pos, s)) || {}).final);
+  const base = JSON.stringify(pos);
+  if (!sides.length || (pending && pending.base === base)) return;
+  if (pending) { worker && worker.terminate(); worker = null; }
+  if (cache.size > 400) cache.clear();
+  const id = ++jobId;
+  pending = {base, left: sides.length};
+  const got = ({data}) => {
+    if (data.id !== jobId) return;
+    cache.set(base + data.side, {r: data.r, final: data.final});
+    if (data.final && --pending.left === 0) pending = null;
+    renderLive();
+    runAi();
+  };
+  try {
+    if (!worker) worker = new Worker(URL.createObjectURL(new Blob([workerSource], {type: "text/javascript"})));
+    worker.onmessage = got;
+    worker.postMessage({id, pos, sides, budget: both ? 700 : 1100});
+  } catch (e) {                                                  // no workers here: a shorter search on the page itself
+    worker = null;
+    setTimeout(() => { if (id === jobId) for (const s of sides) got({data: {id, side: s, r: engine.rate(pos, s, 150), final: true}}); }, 0);
+  }
+}
+
+// How one choice compares with the best one, in win points. Null when it was not rated.
+function judge(side, c) {
+  const e = ratings(side);
+  const i = e ? e.r.rows.findIndex(x => x.c === c) : -1;
+  if (i < 0) return null;
+  const rows = e.r.rows, v = pct(rows[i].v), best = Math.max(...rows.map(x => pct(x.v)));
+  const even = e.r.flat && best - v < .5;                        // no ban matters here
+  return {c, v, best, even, gap: best - v, bestC: rows[0].c, rank: 1 + rows.filter(x => pct(x.v) > v + .05).length, n: rows.length,
+    worth: e.r.idle === null ? null : v - pct(e.r.idle), row: rows[i]};
+}
+
+// ---------- actions ----------
+function save() { undoStack.push(JSON.stringify(st)); }
+function choose(c, side = actor()) {
+  if (free()) return chooseFree(c);
+  const s = step();
+  if (!s) return;
+  if (!engine.legalList(position(), side).includes(c)) return;
+  if (side !== aiSide()) save();
+  const entry = st.log[st.idx] || (st.log[st.idx] = {});
+  entry[side] = judge(side, c) || {c};
+  if (s[1] === "BOTH") {
+    st.lock[side] = c;
+    if (st.lock.A !== null && st.lock.B !== null) { put(s, "A", st.lock.A); put(s, "B", st.lock.B); st.lock = {A: null, B: null}; st.idx++; st.view = "A"; }
+  } else { put(s, side, c); st.idx++; }
+  changed();
+}
+function put(s, side, c) {
+  if (s[0] === "pick") teamOf(side).push(c); else bansOf(side).push({c, scope: s[2]});
+}
+function chooseFree(c) {
+  const t = st.target, team = teamOf(t.side), mode = fmt().mode;
+  if (!position().steps.length || !engine.legalList(position(), t.side).includes(c)) return;
+  save();
+  if (t.kind === "ban") bansOf(t.side).push({c, scope: "global"});
+  else {
+    const replaced = t.i < team.length;
+    if (replaced) team[t.i] = c; else team.push(c);
+    if (!replaced) {
+      const o = other(t.side), next = teamOf(o).length < team.length || team.length >= mode ? o : t.side;
+      if (teamOf(next).length < mode) st.target = {side: next, kind: "pick", i: teamOf(next).length};
+      else st.target = {...t, i: team.length - 1};
+    }
+  }
+  changed();
+}
+function aiChoice(side) {
+  const e = ratings(side);
+  if (!e || !e.final) return null;
+  const rows = e.r.rows;
+  if (rows[0].mix === undefined) return rows[0].c;
+  let x = Math.random();                                         // blind choice: mix so it can't be predicted
+  for (const r of rows) if ((x -= r.mix) <= 0) return r.c;
+  return rows[0].c;
+}
+function runAi() {
+  const ai = aiSide(), s = step();
+  if (!ai || !s || aiTimer) return;
+  const due = s[1] === ai || (s[1] === "BOTH" && st.lock[ai] === null && st.lock[other(ai)] !== null);
+  if (!due || !$("start").hidden || aiChoice(ai) === null) return;
+  aiTimer = setTimeout(() => { aiTimer = 0; choose(aiChoice(ai), ai); }, s[1] === "BOTH" ? 0 : 450);
+}
+function undo() {                                                // returns to your own last decision
+  if (!undoStack.length) return;
+  st = JSON.parse(undoStack.pop());
+  changed();
+}
+function reset() {
+  Object.assign(st, {teamA: [], teamB: [], bansA: [], bansB: [], idx: 0, lock: {A: null, B: null}, log: [], view: "A", target: {side: "A", kind: "pick", i: 0}});
+  undoStack = [];
+  changed();
+}
+// ---------- start screen ----------
+const shortName = k => FORMATS[k].name.split(" (")[0];
+const USES = [
+  ["both", "Follow a real draft", "Enter both teams' bans and picks as they happen and see how good every option is."],
+  ["ai", "Practise against the AI", "Draft one side yourself while the AI drafts the other."],
+  ["free", "Compare any two teams", "Fill in teams in any order, see who's favoured and find better swaps."],
+];
+function buildStart() {
+  const radio = (name, value, first) => `<input type="radio" name="${name}" value="${value}"${first ? " checked" : ""}>`;
+  $("uses").innerHTML = USES.map(([k, t, d], i) => `<label class="card">${radio("use", k, !i)}<b>${t}</b><span>${d}</span></label>`).join("");
+  $("sizes").innerHTML = [3, 2, 1].map((n, i) => `<label class="card">${radio("size", n, !i)}<b>${n}v${n}</b></label>`).join("");
+  $("formats").innerHTML = Object.entries(FORMATS).map(([k, f], i) => {
+    const blind = f.steps[0][1] === "BOTH";
+    const row = s => `<div class="${s}">` + f.steps.map(([act, who, scope]) =>
+      `<span class="cell ${who !== s && who !== "BOTH" ? "" : act === "pick" ? "pick" : scope === "global" ? "ban all" : "ban"}"></span>`).join("") + "</div>";
+    const order = f.steps.map(([act, who, scope]) => `${who === "BOTH" ? "both" : SIDE[who]} ${act}${scope === "global" ? " for both teams" : ""}`).join(", ");
+    return `<label class="card">${radio("format", k, !i)}<b>${shortName(k)}</b><span>${f.mode}v${f.mode}, ${blind ? "both teams choose at the same time" : "teams take turns"}</span>
+      <div class="order" role="img" aria-label="Order: ${order}">${row("A")}${row("B")}</div></label>`;
+  }).join("");
+}
+const picked = name => $("start").elements[name].value;
+function syncStart(e) {
+  const use = picked("use");
+  $("sidePick").hidden = use !== "ai"; $("formatPick").hidden = use === "free"; $("sizePick").hidden = use !== "free";
+  if (e && e.target.name === "format") $("startMirrors").checked = FORMATS[picked("format")].allow_mirrors;
+}
+function showStart(on) {
+  $("start").hidden = !on; document.querySelector("main").hidden = on;
+  document.body.classList.toggle("starting", on);
+  $("pickbar").hidden = true; document.body.classList.remove("choosing"); armed = null;
+  $("playing").hidden = on;
+  if (on) {
+    $("startMirrors").checked = st.mirrors; $("startRoles").checked = st.roleLock;
+    $("back").hidden = !(st.idx || st.teamA.length || st.teamB.length || st.bansA.length || st.bansB.length || st.lock.A !== null || st.lock.B !== null);
+    clearTimeout(aiTimer); aiTimer = 0;
+    syncStart();
+  } else { renderLive(); runAi(); }
+  scrollTo(0, 0);
+}
+function beginDraft() {
+  const use = picked("use"), size = +picked("size");
+  st.play = use === "ai" ? picked("side") : use;
+  st.format = use === "free" ? Object.keys(FORMATS).find(k => FORMATS[k].mode === size) : picked("format");
+  st.mirrors = $("startMirrors").checked; st.roleLock = $("startRoles").checked;
+  reset();
+  showStart(false);
+}
+
+// ---------- share links ----------
+// The link holds the whole draft after "#d=", so no server is involved. Everything read from a link
+// is checked: it must replay as a legal draft.
+const LINK_VERSION = 1;
+function shareLink() {
+  const flags = [Math.round(100 * st.strength), +st.mirrors, +st.roleLock, st.poolA, st.poolB];
+  const ban = b => [b.c, +(b.scope === "global")];
+  const body = free()
+    ? {t: [st.teamA, st.teamB], b: [st.bansA.map(ban), st.bansB.map(ban)]}
+    : {m: fmt().steps.slice(0, st.idx).map(([, who], i) => (who === "BOTH" ? ["A", "B"] : [who]).map(s => {
+        const x = st.log[i][s];
+        return x.gap === undefined ? [x.c] : [x.c, Math.max(0, Math.round(10 * x.gap)), x.bestC, +!!x.even];
+      }))};
+  const text = btoa(JSON.stringify([LINK_VERSION, st.format, flags, body]));
+  return location.href.split("#")[0] + "#d=" + text.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+function readLink(hash) {                                        // returns a new state, or throws
+  const need = ok => { if (!ok) throw new Error("bad link"); };
+  const [version, format, flags, body] = JSON.parse(atob(hash.slice(3).replaceAll("-", "+").replaceAll("_", "/")));
+  need(version === LINK_VERSION && Object.hasOwn(FORMATS, format));
+  const champ = c => { need(Number.isInteger(c) && c >= 0 && c < CH.length); return c; };
+  const champs = (l, max) => { need(Array.isArray(l) && l.length <= max && new Set(l).size === l.length); return l.map(champ); };
+  const strength = Number(flags[0]);
+  need(strength >= 0 && strength <= 100);
+  const keep = st, mode = FORMATS[format].mode;
+  st = {...st, format, strength: strength / 100, mirrors: !!flags[1], roleLock: !!flags[2],
+    poolA: champs(flags[3], CH.length), poolB: champs(flags[4], CH.length), play: "both",
+    teamA: [], teamB: [], bansA: [], bansB: [], idx: 0, lock: {A: null, B: null}, log: [], view: "A",
+    target: {side: "A", kind: "pick", i: 0}};
+  try {
+    if (body.t) {
+      st.play = "free";
+      [st.teamA, st.teamB] = [0, 1].map(i => champs(body.t[i], mode));
+      [st.bansA, st.bansB] = [0, 1].map(i => {
+        need(Array.isArray(body.b[i]) && body.b[i].length <= CH.length);
+        return body.b[i].map(([c, g]) => ({c: champ(c), scope: g ? "global" : "opponent"}));
+      });
+      const open = ["A", "B"].find(s => teamOf(s).length < mode) || "A";
+      st.target = {side: open, kind: "pick", i: teamOf(open).length < mode ? teamOf(open).length : 0};
+    } else {
+      need(Array.isArray(body.m) && body.m.length <= fmt().steps.length);
+      for (const moves of body.m) {
+        const s = step(), sides = s[1] === "BOTH" ? ["A", "B"] : [s[1]], entry = {};
+        need(moves.length === sides.length);
+        const pos = position();
+        sides.forEach((side, i) => {
+          const [c, gap, best, even] = moves[i];
+          need(engine.legalList(pos, side).includes(champ(c)));
+          entry[side] = gap === undefined ? {c} : {c, gap: Math.min(1000, Math.max(0, Number(gap) || 0)) / 10, bestC: champ(best), even: !!even};
+        });
+        sides.forEach(side => put(s, side, entry[side].c));
+        st.log.push(entry);
+        st.idx++;
+      }
+    }
+    return st;
+  } finally { st = keep; }
+}
+function openLink() {
+  if (!location.hash.startsWith("#d=")) return false;
+  let next = null;
+  try { next = readLink(location.hash); } catch (e) { /* damaged or edited link */ }
+  // Drop the link from the address, so a refresh doesn't undo later changes.
+  try { history.replaceState(null, "", location.href.split("#")[0]); } catch (e) { /* some file viewers refuse */ }
+  if (!next) { showLink("That draft link is damaged or from another version, so it can't be opened.", null); return false; }
+  st = next; undoStack = [];
+  showStart(false);
+  changed();
+  return true;
+}
+function showLink(title, link) {
+  $("linkTitle").textContent = title;
+  $("linkText").hidden = link === null; $("linkText").value = link || "";
+  $("linkBox").showModal();
+  if (link !== null) $("linkText").select();
+}
+
+function changed() {
+  clearTimeout(aiTimer); aiTimer = 0; hovered = null; armed = null;
+  renderPickbar(null);
+  $("find").value = "";
+  render(); analyse(); runAi();
+}
+function settingsChanged() { render(); analyse(); runAi(); }
+
+// ---------- rendering ----------
+function seg(el, items, current, pick) {
+  el.innerHTML = items.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === current}">${t}</button>`).join("");
+  el.onclick = e => { const k = e.target.dataset.k; if (k) pick(k); };
+}
+const isBan = () => free() ? st.target.kind === "ban" : step() && step()[0] === "ban";
+
+function render() {
+  renderControls(); renderSteps(); renderTeam("A"); renderTeam("B"); renderLive();
+}
+function renderLive() { renderOdds(); renderBoard(); renderDetail(); }
+
+function renderControls() {
+  document.querySelector("main").classList.toggle("free", free());
+  const f = shortName(st.format);
+  $("playing").textContent = free() ? `Comparing teams, ${fmt().mode}v${fmt().mode}` : aiSide() ? `${f}, you are ${SIDE[other(aiSide())]} against the AI` : f;
+  $("strength").value = Math.round(100 * st.strength); $("strengthVal").textContent = Math.round(100 * st.strength) + "%";
+  $("mirrors").checked = st.mirrors; $("roleLock").checked = st.roleLock;
+  $("undo").disabled = !undoStack.length;
+  $("best").disabled = !myTurn();
+  $("poolBtn").textContent = st.poolA.length || st.poolB.length
+    ? `Champion pools: Blue ${st.poolA.length || "all"}, Red ${st.poolB.length || "all"}` : "Champion pools…";
+}
+function renderSteps() {
+  $("steps").hidden = free();
+  $("steps").innerHTML = fmt().steps.map(([act, who, scope], i) => {
+    const e = st.log[i] || {}, sides = who === "BOTH" ? ["A", "B"] : [who];
+    const lines = sides.map(s => {
+      const x = e[s] || (i === st.idx && st.lock[s] !== null ? {c: st.lock[s]} : null);
+      if (!x) return "";
+      const g = x.gap === undefined ? "" : ` <span class="${x.gap <= TOP_GAP && !x.even ? "up" : "muted"}">${x.even ? "even" : x.gap < .05 ? "best" : "−" + x.gap.toFixed(1)}</span>`;
+      return `<div class="who">${NAME[x.c]}${g}</div>`;
+    }).join("");
+    const label = act === "pick" ? "pick" : scope === "global" ? "ban for both" : "ban";
+    return `<div class="step ${who === "BOTH" ? "" : who} ${i === st.idx ? "now" : ""}"><div class="muted">${who === "BOTH" ? "Blind" : SIDE[who]} ${label}</div>${lines}</div>`;
+  }).join("");
+  const n = $("steps").querySelector(".now");
+  if (n) $("steps").scrollLeft = n.offsetLeft - $("steps").offsetLeft - 150;
+}
+function renderTeam(s) {
+  const mode = fmt().mode, team = teamOf(s), bans = bansOf(s), cur = step(), t = st.target;
+  const acting = k => !free() && cur && cur[0] === k && (cur[1] === s || cur[1] === "BOTH");
+  const roleOf = c => `<small>${ROLE_NAME[CH[c].role_letter]}</small>`;
+  let h = `<h2>${SIDE[s]}${aiSide() === s ? " (AI)" : ""}</h2>`;
+  for (let i = 0; i < mode; i++) {
+    const c = team[i], on = free() ? t.side === s && t.kind === "pick" && t.i === i : acting("pick") && i === team.length;
+    const locked = on && st.lock[s] !== null && !free();
+    const text = c !== undefined ? NAME[c] + roleOf(c) : locked ? NAME[st.lock[s]] + "<small>locked</small>" : free() ? "Choose" : on ? "Picking" : "Pick " + (i + 1);
+    h += `<button class="slot ${c === undefined && !locked ? "empty" : ""} ${on ? "on" : ""}" data-kind="pick" data-i="${i}" ${free() ? "" : "tabindex=-1"}>${text}</button>`;
+  }
+  const total = free() ? bans.length + 1 : fmt().steps.filter(x => x[0] === "ban" && (x[1] === s || x[1] === "BOTH")).length;
+  h += `<h3>${SIDE[s]}'s bans${free() ? " (click to remove)" : ""}</h3>`;
+  for (let i = 0; i < total; i++) {
+    const b = bans[i], on = free() ? t.side === s && t.kind === "ban" && i === bans.length : acting("ban") && i === bans.length;
+    const locked = on && st.lock[s] !== null && !free();
+    const text = b ? NAME[b.c] + `<small>${b.scope === "global" ? "both teams" : "for " + SIDE[other(s)]}</small>` : locked ? NAME[st.lock[s]] + "<small>locked</small>" : free() ? "Add a ban" : on ? "Banning" : "Ban " + (i + 1);
+    h += `<button class="slot ban ${b || locked ? "" : "empty"} ${on ? "on" : ""}" data-kind="ban" data-i="${i}" ${free() ? "" : "tabindex=-1"}>${text}</button>`;
+  }
+  if (free() && team.length) h += `<button data-kind="clear">Clear team</button>`;
+  $("team" + s).innerHTML = h;
+}
+function renderOdds() {
+  const pos = {...position(), teamA: st.teamA, teamB: st.teamB}, x = engine.explain(pos), a = actor(), e = ratings(a);
+  const full = st.teamA.length === pos.mode && st.teamB.length === pos.mode;
+  let p = pct(x.total), note = "";
+  if (!full && e) { const v = pct(e.r.rows[0].v); p = a === "A" ? v : 100 - v; note = "If both sides draft well from here. "; }
+  $("pA").textContent = p.toFixed(1) + "%"; $("pB").textContent = (100 - p).toFixed(1) + "%";
+  $("bar").firstElementChild.style.width = p + "%";
+  const bits = [["strength", x.strength], ["counters", x.counters], ["synergy", x.synergy], ["roles", x.roles]]
+    .filter(b => Math.abs(pts(b[1])) >= .05)
+    .map(([k, v]) => `${k} ${SIDE[v > 0 ? "A" : "B"]} +${Math.abs(pts(v)).toFixed(1)}`);
+  $("why").textContent = note + (bits.length ? "Current teams: " + bits.join(", ") + "." : "") + (st.strength < 1 ? " Ranking only, not a win chance." : "");
+}
+
+const METRICS = [["overall", "Overall"], ["counters", "Counters"], ["synergy", "Synergy"], ["strength", "Strength"]];
+function renderBoard() {
+  const done = finished();
+  $("live").hidden = done; $("finished").hidden = !done; $("detail").hidden = done;
+  if (done) return renderFinished();
+  const a = actor(), ban = isBan(), who = ban ? other(a) : a, e = ratings(a), pos = position(), s = step();
+  const both = s && s[1] === "BOTH";
+  const swap = free() && !ban && st.target.i < teamOf(a).length ? teamOf(a)[st.target.i] : null;
+  $("board").className = a;
+  $("turn").textContent = !free() && a === aiSide() ? `${SIDE[a]} (AI) is choosing`
+    : swap !== null ? `Replace ${SIDE[a]}'s ${NAME[swap]}`
+    : `${SIDE[a]} ${ban ? "bans" : "picks"}${ban && (free() || s[2] === "global") ? " for both teams" : ""}${both ? ", both sides choose blind" : ""}`;
+  const flat = ban && !!e && e.r.flat;                           // no ban matters yet
+  $("status").textContent = !e ? "Rating…" : (e.r.full ? "Looked ahead to the end of the draft" : `Looked ${e.r.depth} of ${e.r.left} steps ahead`) + (e.final ? "" : ", still improving…");
+  $("how").textContent = {
+    overall: flat ? `No single ban changes the odds yet if both sides draft well, so champions are ranked by the win points they'd bring ${SIDE[who]}.`
+      : ban ? `Win points ${SIDE[a]} gains from each ban, compared with wasting it. Equal bans are sorted by how much ${SIDE[who]} would want the champion.` : `${SIDE[a]}'s win chance after each pick, if both sides draft well afterwards.`,
+    counters: ban ? `How well each champion counters ${SIDE[a]}'s picks, in win points.` : `How well each champion does against ${SIDE[other(a)]}'s picks, in win points.`,
+    synergy: `How well each champion fits ${SIDE[who]}'s picks, in win points.`,
+    strength: "How strong each champion is by itself in the simulated games, in win points.",
+  }[metric];
+  seg($("metric"), METRICS, metric, k => { metric = k; renderBoard(); });
+  const canSwitch = both && !aiSide() && st.lock.A === null && st.lock.B === null;
+  $("sideSel").hidden = !canSwitch;
+  if (canSwitch) seg($("sideSel"), [["A", "Blue's choice"], ["B", "Red's choice"]], a, k => { st.view = k; hovered = null; renderLive(); });
+
+  const rated = new Map(e ? e.r.rows.map(r => [r.c, r]) : []);
+  const legal = new Set(engine.legalList(pos, a)), bestV = e ? Math.max(...e.r.rows.map(r => pct(r.v))) : 0, idle = e && e.r.idle !== null ? pct(e.r.idle) : null;
+  const score = c => {                                           // {x: sort value, t: text, w: bar 0..1, top}
+    if (metric === "overall") {
+      const r = rated.get(c);
+      if (!r) return {x: -1e9, t: "", w: 0};
+      const v = pct(r.v), gap = bestV - v;
+      if (flat && gap >= .5) return {x: v, t: "costs " + (idle - v).toFixed(1), w: 0};
+      if (flat) return {x: 1000 + r.want, t: signed(pts(r.want)), w: Math.max(0, pts(r.want) / 20)};
+      if (ban) return {x: Math.round(20 * v) + r.want / 100, t: signed(v - idle), w: Math.max(0, (v - idle) / Math.max(3, bestV - idle)), top: v - idle >= .05 && gap <= TOP_GAP};
+      return {x: v, t: v.toFixed(1) + "%", w: Math.max(0, 1 - gap / 15), top: gap <= TOP_GAP};
+    }
+    const p = engine.parts(pos, who, c), add = l => l.reduce((t, y) => t + y.v, 0);
+    const x = pts(metric === "strength" ? p.strength : metric === "counters" ? add(p.vs) : add(p.with));
+    return {x, t: signed(x), w: Math.max(0, x / 15)};
+  };
+  const q = $("find").value.trim().toLowerCase(), names = $("az").checked, playable = myTurn();
+  const tag = c => {
+    const t = [], bA = pos.banA.includes(c), bB = pos.banB.includes(c), inA = pos.teamA.includes(c), inB = pos.teamB.includes(c);
+    if (bA && bB) t.push("banned"); else if (bA) t.push("Blue can't"); else if (bB) t.push("Red can't");
+    if (inA && inB) t.push("both have"); else if (inA) t.push("Blue has"); else if (inB) t.push("Red has");
+    if (c === swap) t.push("current");
+    return t.join(", ");
+  };
+  $("roles").innerHTML = ["M", "R", "S"].map(role => {
+    const list = AZ.filter(c => CH[c].role_letter === role && NAME[c].toLowerCase().includes(q)).map(c => ({c, ok: legal.has(c), ...score(c)}));
+    if (!names) list.sort((x, y) => y.ok - x.ok || y.x - x.x);
+    return `<div><h3>${ROLE_NAME[role]}</h3>` + list.map(r => `<button class="row ${r.c === armed ? "sel" : ""} ${r.top && r.ok ? "top" : ""} ${r.ok && playable ? "" : "off"} ${r.ok ? "show" : ""}" data-c="${r.c}" aria-disabled="${!(r.ok && playable)}"><i style="width:${Math.min(100, 100 * r.w).toFixed(0)}%"></i><span class="n">${NAME[r.c]}</span><small>${tag(r.c)}</small><b>${r.ok || metric !== "overall" ? r.t : ""}</b></button>`).join("") + "</div>";
+  }).join("");
+}
+
+function kv(list) { return list.map(([k, v]) => `<div class="kv"><span>${k}</span><span class="${tone(v)}">${signed(v)}</span></div>`).join(""); }
+function renderDetail() {
+  if (finished()) return;
+  const a = actor(), e = ratings(a), ban = isBan(), who = ban ? other(a) : a;
+  const c = hovered !== null ? hovered : e ? e.r.rows[0].c : null;
+  if (c === null) { $("detail").innerHTML = `<p class="muted">Point at a champion to see its matchups.</p>`; return; }
+  const p = engine.parts(position(), who, c), j = judge(a, c), m = MODEL.modes[fmt().mode + "v" + fmt().mode];
+  let text = `Not available to ${ban ? "ban" : "pick"} now.`;
+  if (j) {
+    const rank = j.gap < .05 ? `the best ${ban ? "ban" : "pick"}` : `${j.gap.toFixed(1)} points behind ${NAME[j.bestC]}`;
+    if (ban) text = j.even ? `Banning ${NAME[c]} hardly changes the odds if both sides draft well, and neither does any other ban yet.`
+      : Math.abs(j.worth) < .05 ? `Banning ${NAME[c]} changes nothing if both sides draft well${j.gap < .05 ? "" : `. The best ban is ${NAME[j.bestC]}, worth ${(j.worth + j.gap).toFixed(1)} points`}.`
+      : `Banning ${NAME[c]} ${j.worth > 0 ? "gains" : "costs"} ${SIDE[a]} ${Math.abs(j.worth).toFixed(1)} win points, ${rank}.`;
+    else text = `${SIDE[a]} wins ${j.v.toFixed(1)}% with ${NAME[c]}, ${rank}.`;
+    if (j.row.worstVs !== undefined && pct(j.row.v) - pct(j.row.worst) >= .5) text += ` Drops to ${pct(j.row.worst).toFixed(1)}% if ${SIDE[other(a)]} ${ban ? "bans" : "picks"} ${NAME[j.row.worstVs]} at the same time.`;
+    if (j.row.next.length) {
+      const at = position();
+      text += ` Likely next: ` + j.row.next.map((x, i) => { const s = at.steps[at.idx + 1 + i]; return `${SIDE[s[1]]} ${s[0]}s ${NAME[x]}`; }).join(", ") + ".";
+    }
+  }
+  const all = m.enemy[c].map((v, i) => [NAME[i], pts(v), i]).filter(x => x[2] !== c).sort((x, y) => y[1] - x[1]);
+  const mates = m.ally ? m.ally[c].map((v, i) => [NAME[i], pts(v), i]).filter(x => x[2] !== c).sort((x, y) => y[1] - x[1]).slice(0, 4) : [];
+  const now = [["Strength", pts(p.strength)], ...p.vs.map(x => ["vs " + NAME[x.c], pts(x.v)]), ...p.with.map(x => ["with " + NAME[x.c], pts(x.v)])];
+  if (Math.abs(pts(p.roles)) >= .05) now.push(["Team roles", pts(p.roles)]);
+  renderPickbar(j, ban);
+  $("detail").innerHTML = `<h2>${NAME[c]} <span class="muted" style="font-weight:400">${ROLE_NAME[CH[c].role_letter]}</span></h2><p>${text}</p>
+    <div class="cols"><div><h3>What ${NAME[c]} brings ${SIDE[who]} now</h3>${kv(now)}</div>
+    <div><h3>Good against</h3>${kv(all.slice(0, 4))}</div><div><h3>Bad against</h3>${kv(all.slice(-4).reverse())}</div>
+    ${mates.length ? `<div><h3>Good with</h3>${kv(mates)}</div>` : ""}</div>`;
+}
+
+// Touch: a tap shows the champion here first, and only "Lock in" chooses it.
+function renderPickbar(j, ban) {
+  const on = armed !== null && !!j && myTurn();
+  $("pickbar").hidden = !on;
+  document.body.classList.toggle("choosing", on);
+  if (!on) return;
+  $("pickName").textContent = NAME[armed];
+  $("pickText").textContent = ban ? (j.even ? "No ban matters yet" : `${signed(j.worth)} win points`)
+    : `${j.v.toFixed(1)}%, ${j.gap < .05 ? "the best pick" : j.gap.toFixed(1) + " behind " + NAME[j.bestC]}`;
+  $("pickGo").textContent = ban ? "Ban" : "Lock in";
+}
+
+function renderFinished() {
+  renderPickbar(null);
+  $("board").className = "";
+  const m = MODEL.modes[fmt().mode + "v" + fmt().mode], p = pct(engine.explain(position()).total);
+  const fav = Math.abs(p - 50) < .5 ? "The draft is even" : `${SIDE[p > 50 ? "A" : "B"]} is favoured, ${Math.max(p, 100 - p).toFixed(1)}%`;
+  const review = fmt().steps.flatMap(([act, who], i) => (who === "BOTH" ? ["A", "B"] : [who]).map(s => {
+    const x = (st.log[i] || {})[s];
+    if (!x) return "";
+    return `<tr class="${s}"><td style="color:var(--side)">${SIDE[s]} ${act}</td><td>${NAME[x.c]}</td><td>${x.gap === undefined ? "not rated" : x.even ? `<span class="muted">no ban mattered here</span>` : x.gap < .05 ? `<span class="up">best</span>` : `−${x.gap.toFixed(1)}, ${NAME[x.bestC]} was best`}</td></tr>`;
+  })).join("");
+  const grid = `<tr><th></th>${st.teamB.map(b => `<th>${NAME[b]}</th>`).join("")}</tr>` + st.teamA.map(a =>
+    `<tr><td>${NAME[a]}</td>${st.teamB.map(b => `<td class="${tone(pts(m.enemy[a][b]))}">${signed(pts(m.enemy[a][b]))}</td>`).join("")}</tr>`).join("");
+  $("finished").innerHTML = `<div class="boardhead"><h2>${fav}</h2><button id="swaps" style="margin-left:auto">Try swaps</button></div>
+    <div class="done" style="margin-top:12px"><div><h3>How each choice compared</h3><table><tr><th>Step</th><th>Choice</th><th>Win points lost</th></tr>${review}</table></div>
+    <div><h3>Counters, in win points for Blue</h3><table>${grid}</table></div></div>`;
+  $("swaps").onclick = () => {
+    save();
+    st.play = "free"; st.target = {side: "A", kind: "pick", i: 0};
+    changed();
+  };
+}
+
+function renderPools() {
+  for (const s of "AB") $("chips" + s).innerHTML = AZ.map(c => `<button data-c="${c}" aria-pressed="${st["pool" + s].includes(c)}">${NAME[c]}</button>`).join("");
+}
+
+// ---------- events ----------
+$("new").onclick = () => showStart(true);
+$("back").onclick = () => showStart(false);
+$("howBtn").onclick = () => $("how2").showModal();
+$("howDone").onclick = () => $("how2").close();
+$("pickGo").onclick = () => { if (armed !== null) choose(armed); };
+$("pickMore").onclick = () => $("detail").scrollIntoView({behavior: "smooth", block: "center"});
+$("start").onchange = syncStart;
+$("start").onsubmit = e => { e.preventDefault(); beginDraft(); };
+$("undo").onclick = undo;
+$("reset").onclick = () => { if (undoStack.length || st.idx) reset(); };
+$("share").onclick = async () => {
+  const link = shareLink();
+  try {
+    await navigator.clipboard.writeText(link);
+    $("share").textContent = "Link copied";
+    setTimeout(() => { $("share").textContent = "Copy link"; }, 1800);
+  } catch (e) { showLink("Copy this link to share the draft", link); }
+};
+$("linkDone").onclick = () => $("linkBox").close();
+window.onhashchange = openLink;
+$("best").onclick = () => { const e = ratings(actor()); if (e && myTurn()) choose(e.r.rows[0].c); };
+$("gear").onclick = () => { const p = $("gear").nextElementSibling; p.hidden = !p.hidden; $("gear").setAttribute("aria-expanded", !p.hidden); };
+document.addEventListener("click", e => { if (!$("settings").contains(e.target) && !$("pools").open) { $("gear").nextElementSibling.hidden = true; $("gear").setAttribute("aria-expanded", false); } });
+$("strength").oninput = e => { st.strength = e.target.value / 100; $("strengthVal").textContent = e.target.value + "%"; };
+$("strength").onchange = settingsChanged;
+$("mirrors").onchange = e => { st.mirrors = e.target.checked; settingsChanged(); };
+$("roleLock").onchange = e => { st.roleLock = e.target.checked; settingsChanged(); };
+$("poolBtn").onclick = () => { renderPools(); $("pools").showModal(); };
+$("poolsDone").onclick = () => $("pools").close();
+$("pools").onclose = settingsChanged;
+for (const s of "AB") {
+  $("chips" + s).onclick = e => {
+    if (!e.target.dataset.c) return;
+    const c = +e.target.dataset.c, k = "pool" + s;
+    st[k] = st[k].includes(c) ? st[k].filter(x => x !== c) : [...st[k], c].sort((x, y) => x - y);
+    e.target.setAttribute("aria-pressed", st[k].includes(c));
+  };
+  $("team" + s).onclick = e => {
+    const b = e.target.closest("[data-kind]");
+    if (!b || !free()) return;
+    const kind = b.dataset.kind, i = +b.dataset.i;
+    if (kind === "clear") { save(); teamOf(s).length = 0; st.target = {side: s, kind: "pick", i: 0}; }
+    else if (kind === "ban" && i < bansOf(s).length) { save(); bansOf(s).splice(i, 1); }
+    else st.target = {side: s, kind, i: kind === "pick" ? Math.min(i, teamOf(s).length) : i};
+    changed();
+  };
+}
+$("find").oninput = renderBoard;
+$("az").onchange = renderBoard;
+$("find").onkeydown = e => { const r = $("roles").querySelectorAll(".row[aria-disabled=false]"); if (e.key === "Enter" && r.length === 1) choose(+r[0].dataset.c); };
+$("roles").onclick = e => { const r = e.target.closest(".row"); if (!r || r.getAttribute("aria-disabled") !== "false") return;
+  const touch = e.pointerType ? e.pointerType === "touch" : e.detail > 0 && matchMedia("(hover: none)").matches;
+  if (!touch) return choose(+r.dataset.c);
+  armed = hovered = +r.dataset.c;
+  for (const x of $("roles").querySelectorAll(".row")) x.classList.toggle("sel", x === r);
+  renderDetail();
+};
+const inspect = e => { const r = e.target.closest(".row"); if (r && hovered !== +r.dataset.c) { hovered = +r.dataset.c; renderDetail(); } };
+$("roles").onmouseover = inspect;
+$("roles").addEventListener("focusin", inspect);
+
+$("siteName").textContent = SITE.name;
+$("share").hidden = !SITE.share;
+$("feedback").hidden = !SITE.feedback; if (SITE.feedback) $("feedbackLink").href = SITE.feedback;
+$("note").hidden = !SITE.note; $("note").textContent = SITE.note;
+$("foot").textContent = SITE.footer;
+buildStart();
+if (!openLink()) showStart(true);
+</script>
+</body>
+</html>
