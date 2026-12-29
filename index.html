@@ -167,7 +167,6 @@ dialog h3 { margin: 14px 0 6px; color: var(--side); }
         <input id="strength" type="range" min="0" max="100" step="5">
         <p>100% matches the simulated games. Lower it if you don't trust how strong a champion is there; percentages are then only a ranking, not a win chance.</p>
       </div>
-      <label><input id="mirrors" type="checkbox"> Both teams may pick the same champion</label>
       <label><input id="roleLock" type="checkbox"> Standard roles only (one of each; one support in 2v2)</label>
       <button id="poolBtn">Champion pools…</button>
     </div>
@@ -199,7 +198,6 @@ dialog h3 { margin: 14px 0 6px; color: var(--side); }
   </fieldset>
   <fieldset>
     <legend>Rules</legend>
-    <label><input id="startMirrors" type="checkbox"> Both teams may pick the same champion</label>
     <label><input id="startRoles" type="checkbox"> Standard roles only: one melee, one ranged, one support (one support in 2v2)</label>
   </fieldset>
   <button id="go">Start</button>
@@ -620,7 +618,7 @@ const TOP_GAP = 0.5;                                             // within this 
 const engine = createDraftEngine(MODEL);
 
 let st = {
-  format: "bcl_pro", play: "both", strength: 1, mirrors: true, roleLock: false, poolA: [], poolB: [],
+  format: "bcl_pro", play: "both", strength: 1, roleLock: false, poolA: [], poolB: [],
   teamA: [], teamB: [], bansA: [], bansB: [],                    // bans: {c, scope}
   idx: 0, lock: {A: null, B: null}, log: [], view: "A", target: {side: "A", kind: "pick", i: 0},
 };
@@ -642,7 +640,7 @@ function bannedFor(side) {                                       // champions `s
 }
 function position() {
   const p = {mode: fmt().mode, steps: fmt().steps, idx: st.idx, teamA: [...st.teamA], teamB: [...st.teamB],
-    banA: bannedFor("A"), banB: bannedFor("B"), strength: st.strength, mirrors: st.mirrors,
+    banA: bannedFor("A"), banB: bannedFor("B"), strength: st.strength, mirrors: true,
     roleLock: st.roleLock, poolA: st.poolA, poolB: st.poolB};
   if (free()) {
     const t = st.target, left = {};
@@ -802,10 +800,9 @@ function buildStart() {
   }).join("");
 }
 const picked = name => $("start").elements[name].value;
-function syncStart(e) {
+function syncStart() {
   const use = picked("use");
   $("sidePick").hidden = use !== "ai"; $("formatPick").hidden = use === "free"; $("sizePick").hidden = use !== "free";
-  if (e && e.target.name === "format") $("startMirrors").checked = FORMATS[picked("format")].allow_mirrors;
 }
 function showStart(on) {
   $("start").hidden = !on; document.querySelector("main").hidden = on;
@@ -813,7 +810,7 @@ function showStart(on) {
   $("pickbar").hidden = true; document.body.classList.remove("choosing"); armed = null;
   $("playing").hidden = on;
   if (on) {
-    $("startMirrors").checked = st.mirrors; $("startRoles").checked = st.roleLock;
+    $("startRoles").checked = st.roleLock;
     $("back").hidden = !(st.idx || st.teamA.length || st.teamB.length || st.bansA.length || st.bansB.length || st.lock.A !== null || st.lock.B !== null);
     clearTimeout(aiTimer); aiTimer = 0;
     syncStart();
@@ -824,7 +821,7 @@ function beginDraft() {
   const use = picked("use"), size = +picked("size");
   st.play = use === "ai" ? picked("side") : use;
   st.format = use === "free" ? Object.keys(FORMATS).find(k => FORMATS[k].mode === size) : picked("format");
-  st.mirrors = $("startMirrors").checked; st.roleLock = $("startRoles").checked;
+  st.roleLock = $("startRoles").checked;
   reset();
   showStart(false);
 }
@@ -834,7 +831,8 @@ function beginDraft() {
 // is checked: it must replay as a legal draft.
 const LINK_VERSION = 1;
 function shareLink() {
-  const flags = [Math.round(100 * st.strength), +st.mirrors, +st.roleLock, st.poolA, st.poolB];
+  const flags = [Math.round(100 * st.strength), 1, +st.roleLock,   // the 1 is an old setting, kept so older links still open
+    st.poolA, st.poolB];
   const ban = b => [b.c, +(b.scope === "global")];
   const body = free()
     ? {t: [st.teamA, st.teamB], b: [st.bansA.map(ban), st.bansB.map(ban)]}
@@ -854,7 +852,7 @@ function readLink(hash) {                                        // returns a ne
   const strength = Number(flags[0]);
   need(strength >= 0 && strength <= 100);
   const keep = st, mode = FORMATS[format].mode;
-  st = {...st, format, strength: strength / 100, mirrors: !!flags[1], roleLock: !!flags[2],
+  st = {...st, format, strength: strength / 100, roleLock: !!flags[2],
     poolA: champs(flags[3], CH.length), poolB: champs(flags[4], CH.length), play: "both",
     teamA: [], teamB: [], bansA: [], bansB: [], idx: 0, lock: {A: null, B: null}, log: [], view: "A",
     target: {side: "A", kind: "pick", i: 0}};
@@ -931,7 +929,7 @@ function renderControls() {
   const f = shortName(st.format);
   $("playing").textContent = free() ? `Comparing teams, ${fmt().mode}v${fmt().mode}` : aiSide() ? `${f}, you are ${SIDE[other(aiSide())]} against the AI` : f;
   $("strength").value = Math.round(100 * st.strength); $("strengthVal").textContent = Math.round(100 * st.strength) + "%";
-  $("mirrors").checked = st.mirrors; $("roleLock").checked = st.roleLock;
+  $("roleLock").checked = st.roleLock;
   $("undo").disabled = !undoStack.length;
   $("best").disabled = !myTurn();
   $("poolBtn").textContent = st.poolA.length || st.poolB.length
@@ -1140,7 +1138,6 @@ $("gear").onclick = () => { const p = $("gear").nextElementSibling; p.hidden = !
 document.addEventListener("click", e => { if (!$("settings").contains(e.target) && !$("pools").open) { $("gear").nextElementSibling.hidden = true; $("gear").setAttribute("aria-expanded", false); } });
 $("strength").oninput = e => { st.strength = e.target.value / 100; $("strengthVal").textContent = e.target.value + "%"; };
 $("strength").onchange = settingsChanged;
-$("mirrors").onchange = e => { st.mirrors = e.target.checked; settingsChanged(); };
 $("roleLock").onchange = e => { st.roleLock = e.target.checked; settingsChanged(); };
 $("poolBtn").onclick = () => { renderPools(); $("pools").showModal(); };
 $("poolsDone").onclick = () => $("pools").close();
